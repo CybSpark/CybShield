@@ -1,5 +1,7 @@
 <div align="center">
 
+![CybShield — CybSpark](docs/cover.jpg)
+
 # ◈ CybShield
 
 **Know what you share.**

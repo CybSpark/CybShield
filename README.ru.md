@@ -1,3 +1,5 @@
+![CybShield — CybSpark](docs/cover.jpg)
+
 # ◈ CybShield
 
 **Проверяйте, что отправляете.**
