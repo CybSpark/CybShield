@@ -90,6 +90,32 @@ def main():
             expect(page.locator("#results")).to_contain_text("PII_EMAIL",timeout=20000)
             assert MAIL not in page.locator("#results").inner_text()
             page.screenshot(path=str(screens/"cybshield-pii-mobile.png"),full_page=True)
+            page.get_by_role("button",name="Выделить области для удаления").click()
+            expect(page.locator("#redact-page")).to_contain_text("1 / 1",timeout=30000)
+            canvas=page.locator("#redact-canvas")
+            expect(canvas).to_have_attribute("width","800")
+            bb=canvas.bounding_box()
+            assert bb and bb["width"]>100
+            # Mark a broad region covering synthetic text; the preview and output share exact coordinates.
+            page.mouse.move(bb["x"]+bb["width"]*0.01,bb["y"]+bb["height"]*0.37)
+            page.mouse.down()
+            page.mouse.move(bb["x"]+bb["width"]*0.82,bb["y"]+bb["height"]*0.64,steps=8)
+            page.mouse.up()
+            expect(page.locator("#redact-page")).to_contain_text("1 выделенных областей")
+            expect(page.locator("#redact-download")).to_be_disabled()
+            page.locator("#redact-confirm").check()
+            page.screenshot(path=str(screens/"cybshield-redact-mobile.png"),full_page=True)
+            with page.expect_download(timeout=75000) as raster:
+                page.locator("#redact-download").click()
+            assert raster.value.suggested_filename=="text_redacted_raster.pdf"
+            from pypdf import PdfReader
+            copy=Path(raster.value.path()).read_bytes()
+            assert MAIL.encode() not in copy
+            r=PdfReader(io.BytesIO(copy))
+            assert r.pages[0].extract_text()==""
+            assert set(r.pages[0]["/Resources"].keys())=={"/XObject"}
+            expect(page.locator("#redact-status")).to_contain_text("Проверенная растровая копия скачана")
+            page.locator("#redact-close").click()
             page.locator("#clear").click()
             local_requests=[]
             page.on("request", lambda r: local_requests.append(r.url))
@@ -99,7 +125,7 @@ def main():
             expect(page.locator("#results")).to_contain_text("PDF_JAVASCRIPT",timeout=20000)
             text=page.locator("#results").inner_text()
             assert "PDF_ATTACHMENT" in text and "PDF_EXTERNAL_LINK" in text and PRIVATE not in text
-            assert "PDF проверяется только на чтение" in text
+            assert "Проверка PDF не изменяет исходный файл" in text
             assert page.get_by_role("button",name="Очистить метаданные и скачать").count()==0
             assert all(url.startswith(f"http://127.0.0.1:{server.server_port}/") for url in local_requests), local_requests
             page.screenshot(path=str(screens/"cybshield-pdf-mobile.png"),full_page=True)
@@ -115,6 +141,7 @@ def main():
             assert offline.locator("#choose").is_disabled()
             assert offline.get_by_role("button",name="Clean metadata & download").count()==0
             assert offline.locator("#batch-clean").is_disabled()
+            assert offline.get_by_role("button",name="Mark redaction areas in PDF").count()==0
             assert not remote_requests,remote_requests
             b.close()
         print("CybShield: browser interactions and screenshots passed.")

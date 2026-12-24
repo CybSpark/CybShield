@@ -5,6 +5,8 @@ on:
     paths:
       - 'cybshield.py'
       - 'pdf_inspector.py'
+      - 'pdf_redact.py'
+      - 'collect_licenses.py'
       - 'pii_patterns.py'
       - 'web/**'
       - 'windows_launcher.py'
@@ -27,8 +29,10 @@ jobs:
           python-version: '3.12'
           architecture: x64
       - run: python -m pip install -r requirements.txt "pyinstaller>=6.11,<7"
+      - name: Collect exact dependency licenses
+        run: python collect_licenses.py
       - name: Build unsigned portable executable
-        run: python -m PyInstaller --clean --noconfirm --onefile --console --name CybShield-Windows-x64 --add-data "web:web" --add-data "THIRD_PARTY_NOTICES.txt:." windows_launcher.py
+        run: python -m PyInstaller --clean --noconfirm --onefile --console --name CybShield-Windows-x64 --add-data "web:web" --add-data "THIRD_PARTY_NOTICES.txt:." --add-data "third-party-licenses:third-party-licenses" --collect-all pypdfium2 --collect-all pypdfium2_raw windows_launcher.py
       - name: Smoke test executable on Windows
         run: python ui_tests/windows_smoke.py dist/CybShield-Windows-x64.exe
       - name: SHA-256 integrity manifest
@@ -43,4 +47,5 @@ jobs:
           path: |
             dist/CybShield-Windows-x64.exe
             dist/SHA256SUMS.txt
+            CybShield-Third-Party-Licenses.zip
           if-no-files-found: error

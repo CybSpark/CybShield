@@ -27,3 +27,5 @@ INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
 CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 POSSIBILITY OF SUCH DAMAGE.
+
+PDF rendering uses pypdfium2 5.16.0 (BSD-3-Clause / Apache-2.0) and bundled PDFium and its dependencies; raster handling uses Pillow 13.0.0 (HPND and bundled dependency licenses). Full exact binary-distribution licenses are collected from the installed wheels and included in the executable and in the accompanying CybShield-Third-Party-Licenses.zip.

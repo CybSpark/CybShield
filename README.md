@@ -6,7 +6,7 @@
 
 **Know what you share.**
 
-An offline privacy preflight for Office and PDF documents, with local personal-data pattern checks and selective Office metadata cleanup.
+A local document privacy preflight: personal-data patterns, selective Office cleanup, and manual raster PDF redaction. **1.0 release candidate.**
 
 [English](README.md) · [Русский](README.ru.md)
 
@@ -20,7 +20,7 @@ CybShield inspects Word, Excel, PowerPoint and PDF documents for structural priv
 
 Download [demo.html](demo.html) using GitHub’s download button and open it locally. This is a self-contained synthetic preview; file selection is disabled and it cannot inspect real documents.
 
-For the real scanner, double-click `start-windows.cmd` on Windows, or run `sh start.sh` on Linux/macOS. Then open http://localhost:8791. Python 3.10+ and the pinned PDF parsing dependency are required: install them first with `python -m pip install -r requirements.txt`.
+For the real scanner, double-click `start-windows.cmd` on Windows, or run `sh start.sh` on Linux/macOS. Then open http://localhost:8791. Python 3.11+ and the pinned PDF parsing dependency are required: install them first with `python -m pip install -r requirements.txt`.
 
 ## Windows standalone executable (x64)
 
@@ -38,7 +38,7 @@ Actual screenshots from the automated Chromium browser test using **synthetic de
 
 ## Quick start
 
-Requirements: Python 3.10+ and a browser. PDF support uses [pypdf](https://pypi.org/project/pypdf/7.4.2/) 7.4.2 (BSD-3-Clause, see [third-party notice](THIRD_PARTY_NOTICES.txt)). Install the pinned dependency once; inspection itself is offline.
+Requirements: Python 3.11+ and a browser. PDF support uses [pypdf](https://pypi.org/project/pypdf/7.4.2/) 7.4.2 (BSD-3-Clause, see [third-party notice](THIRD_PARTY_NOTICES.txt)). Manual editing uses [pypdfium2](https://pypi.org/project/pypdfium2/5.16.0/) 5.16.0 and Pillow 13.0.0. Install the pinned dependencies once; inspection itself is offline. The standalone EXE bundles all runtime dependencies; exact wheel licenses are bundled and provided with its release.
 
 ```bash
 python -m pip install -r requirements.txt
@@ -71,7 +71,7 @@ After inspection, a supported unsigned DOCX, XLSX or PPTX with standard descript
 
 ## Supported file types
 
-DOCX / DOCM, XLSX / XLSM, PPTX / PPTM and **PDF (read-only)**. Legacy binary DOC/XLS/PPT and encrypted Office files are unsupported. Encrypted PDFs are flagged as incomplete; no password is requested. Image-only PDFs can be checked structurally, but no OCR or image-content analysis is performed.
+DOCX / DOCM, XLSX / XLSM, PPTX / PPTM and **PDF (read-only inspection and opt-in raster copy)**. Legacy binary DOC/XLS/PPT and encrypted Office files are unsupported. Encrypted PDFs are flagged as incomplete; no password is requested. Image-only PDFs can be checked structurally, but no OCR or image-content analysis is performed.
 
 | Check | What is reported |
 | --- | --- |
@@ -89,13 +89,23 @@ The report provides package locations or PDF structural object numbers and count
 
 ## PDF inspection (read-only)
 
-A supported PDF is parsed in a disposable local process using strict parsing. The scanner follows reachable structural dictionaries/arrays, counts the indicated structures, and omits actual metadata, annotation/field text, attachment names and contents, and link destinations. It also checks selected patterns in extractable, bounded page text. It does not render PDFs, execute actions, fetch URLs, extract attachments, scan malware, OCR, inspect all text, reconstruct earlier revisions or verify signatures. Counts refer to structural indicators; one file or form may produce several related indicators. **PDF cleanup and redaction are not available.** Review findings in an approved workflow.
+A supported PDF is parsed in a disposable local process using strict parsing. The scanner follows reachable structural dictionaries/arrays, counts the indicated structures, and omits actual metadata, annotation/field text, attachment names and contents, and link destinations. It also checks selected patterns in extractable, bounded page text. It does not render PDFs, execute actions, fetch URLs, extract attachments, scan malware, OCR, inspect all text, reconstruct earlier revisions or verify signatures. Counts refer to structural indicators; one file or form may produce several related indicators. The inspector does not change sources. The separate manual raster redaction workflow below is optional; automatic PDF text replacement and OCR are not available. Review findings in an approved workflow.
 
 The PDF input limit is 32 MiB. A maximum of 12,000 traversed entries / 64 levels and 4,000 PDF finding locations is enforced, along with bounded parser stream and collection settings, a 15-second worker response deadline and an address-space cap on supporting POSIX systems. The Windows worker has parser, traversal and time limits but no operating-system memory sandbox. Malformed, encrypted, timed-out, unsupported or limit-exceeded files are marked incomplete, not cleared for sharing.
 
+## Manual PDF redaction (image-only copy)
+
+1. Inspect a PDF, then choose **Mark redaction areas in PDF** if available.
+2. Navigate every page, draw opaque rectangular marks over all sensitive visible pixels, and review the marked previews. Undo or clear page marks if needed.
+3. Confirm that every page and every area was reviewed and choose **Download redacted raster copy**. The resulting `*_redacted_raster.pdf` is separate from the original.
+
+PDFium renders each page at 144 DPI at normal PDF canvas sizes, ignoring annotations and interactive form rendering. The selected pixels are replaced by black pixels in memory. A fresh PDF is built from losslessly embedded RGB page images only; source page objects, text layer, links, notes, attachments, metadata, revisions and interactive elements are not copied. The output is independently reparsed: one image and one known drawing command per page, no text layer or extra document structures, exact image pixel hash verification. The browser verifies the output SHA-256. **This is not a guarantee of anonymization: every unmarked visible pixel remains and may be OCR-readable.** Review the downloaded copy manually. The conversion discards text search, accessibility, links, forms and annotations and can decrease visual resolution. It does not preserve or validate digital signatures.
+
+Limits: 1–20 pages, 5 million pixels per page, 40 million total pixels, up to 200 marked areas and 32 MiB output. Page preview and redaction operate in disposable local workers, with time limits and supported POSIX address-space caps. Windows has no OS memory sandbox. Incomplete, signed, encrypted, layered, interactive/action-bearing or incremental-revision PDFs are refused conservatively; original files remain unchanged. Ordinary annotations/links are not rendered or retained. The demo has no real-file upload or editing.
+
 ## Privacy and security
 
-- Inspection uses read-only ZIP/XML or PDF structure parsing. Optional cleanup rewrites only the selected descriptive metadata in a separate package. No Office app launch, macro execution or relationship dereferencing.
+- Inspection uses read-only ZIP/XML or PDF structure parsing. Optional Office cleanup rewrites only selected descriptive metadata; manual PDF editing creates a completely new image-only copy. No Office app launch, macro execution or relationship dereferencing.
 - No network lookups, telemetry, external services, uploaded file persistence or unattended cleanup.
 - The web interface binds only to 127.0.0.1. Host checks, per-run mutation token, strict CSP, and bounded simultaneous scans help protect the local endpoint. Not suitable for public or multi-user deployment.
 - File limit 32 MiB, expanded package limit 128 MiB, 4,096 parts, inspected XML part limit 8 MiB. Duplicate/path-traversal archive entries, encrypted parts, XML DTDs/entities, malformed required XML, and limit violations are refused or marked incomplete.
@@ -110,17 +120,17 @@ python -m unittest discover -s tests -v
 node --check web/app.js
 ```
 
-Automated tests cover hidden flags, changes, cache, relationship privacy, corrupt/unsupported input, DTD refusal (UTF-8/16), resource limits, non-modification, CSV and local API authorization. The scanner was additionally exercised on synthetic but real DOCX/XLSX/PPTX generated with python-docx, openpyxl and python-pptx (not runtime dependencies). CI includes a Playwright browser test for the demo, language switch, synthetic Office/PDF uploads, verified Office copy download, report export, and mobile layout. PDF tests cover fixed-label indicators, absence of private sentinel values, unchanged source, read-only cleanup refusal, encrypted and malformed inputs, and timeout/structure limits. Cleanup tests cover unchanged package parts, residual findings, unsupported/signature/macro refusal and digest-bound API authorization.
+Automated tests cover hidden flags, changes, cache, relationship privacy, corrupt/unsupported input, DTD refusal (UTF-8/16), resource limits, non-modification, CSV and local API authorization. The scanner was additionally exercised on synthetic but real DOCX/XLSX/PPTX generated with python-docx, openpyxl and python-pptx (not runtime dependencies). CI includes a Playwright browser test for the demo, language switch, synthetic Office/PDF uploads, verified Office copy download, report export, and mobile layout. PDF tests cover fixed-label indicators, absence of private sentinel values, unchanged source, read-only cleanup refusal, encrypted and malformed inputs, and timeout/structure limits. Cleanup tests cover unchanged package parts, residual findings, unsupported/signature/macro refusal and digest-bound API authorization. Raster redaction tests independently compare source preview and exact output pixels, test output structure without text or original objects, validate coordinate limits, endpoint authorization, review confirmation and refusal conditions; browser tests select regions and download copies, and the actual Windows EXE is smoke-tested.
 
 ## Road to 1.0
 
-This release is a preview, not a certified disclosure tool. The next major milestone is a separate verified PDF redaction workflow: explicit region selection, rendering and rebuilding a copy without hidden original content, independent raster/text/structure checks, and clear warnings about destroyed signatures, accessibility and searchable text. PDF redaction is deliberately not enabled yet. Broader detection uses conservative local tests and explicit coverage limits before we can call 1.0 ready.
+This release is a preview, not a certified disclosure tool. The 1.0 release candidate now includes local pattern inspection, selective/batch Office cleanup, before/after comparison, and a separate verified manual raster PDF redaction workflow. Stable 1.0 requires real-world pilot testing on non-sensitive documents, broader interoperability and security review. No automatic redaction or safety certification is claimed.
 
 ## Roadmap
 
 - More OOXML content coverage with explicit evidence and test fixtures.
 - More file-by-file guidance and carefully tested opt-in remediation rules.
-- More PDF coverage and separately validated scanned-document review/redaction.
-- A signed portable desktop distribution.
+- More PDF coverage and separately validated OCR / text-preserving redaction.
+- Packaging and usability improvements; signature work is deferred.
 
 No hospital records, actual personal data or production files are included.

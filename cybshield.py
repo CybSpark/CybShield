@@ -24,8 +24,9 @@ import zipfile
 from multiprocessing import freeze_support
 from pdf_inspector import inspect_pdf
 from pii_patterns import count_units, MAX_TEXT_CHARS
+from pdf_redact import run_redaction, RedactError
 
-VERSION = "0.5.0"
+VERSION = "1.0.0-rc.1"
 WEB = Path(__file__).parent / "web"
 MAX_FILE = 32 * 1024 * 1024
 MAX_EXPANDED = 128 * 1024 * 1024
@@ -586,7 +587,7 @@ class App(BaseHTTPRequestHandler):
         if not self.local_host() or not hmac.compare_digest(self.headers.get("X-CybShield-Token", ""), TOKEN):
             return self.json(403, {"error": "Invalid session or host."})
         route = urlsplit(self.path).path
-        if route not in {"/api/inspect", "/api/clean"}:
+        if route not in {"/api/inspect", "/api/clean", "/api/pdf/preview", "/api/pdf/redact"}:
             return self.json(404, {"error": "Not found."})
         try:
             length = int(self.headers.get("Content-Length", "0"))
@@ -605,6 +606,30 @@ class App(BaseHTTPRequestHandler):
                 return self.json(200, inspect_bytes(data, name))
             if not hmac.compare_digest(self.headers.get("X-CybShield-SHA256", ""), hashlib.sha256(data).hexdigest()):
                 return self.json(409, {"error": "Source file changed; inspect it again."})
+            if route.startswith("/api/pdf/"):
+                if Path(file_name(name)).suffix.lower() != ".pdf":
+                    return self.json(422, {"error":"Manual raster redaction requires PDF."})
+                report=inspect_bytes(data,name)
+                risky={"PDF_SIGNATURE","PDF_ENCRYPTED","PDF_FORM","PDF_XFA","PDF_JAVASCRIPT",
+                       "PDF_AUTO_ACTION","PDF_EXTERNAL_ACTION","PDF_ACTIVE_MEDIA","PDF_LAYERS","PDF_PREVIOUS_REVISION"}
+                if report["status"]=="incomplete" or any(f["code"] in risky for f in report["findings"]):
+                    return self.json(422, {"error":"PDF redaction refused: incomplete, signed, encrypted, interactive, layered or revision-bearing PDF."})
+                try:
+                    if route=="/api/pdf/preview":
+                        page=int(self.headers.get("X-CybShield-Page",""))
+                        content,meta=run_redaction(data,"preview",page)
+                        return self.output(200,content,"image/png",{
+                            "X-CybShield-Pages":meta["pages"],"X-CybShield-Width":meta["width"],"X-CybShield-Height":meta["height"]})
+                    raw=self.headers.get("X-CybShield-Rectangles","")
+                    if not raw or len(raw)>12000 or self.headers.get("X-CybShield-Review-Confirmed")!="yes":
+                        return self.json(422, {"error":"Mark areas and confirm review of all pages."})
+                    rects=json.loads(raw)
+                    content,meta=run_redaction(data,"redact",rects)
+                    return self.output(200,content,"application/pdf",{
+                        "X-CybShield-Cleaned-SHA256":meta["sha256"],
+                        "X-CybShield-Pages":meta["pages"],"X-CybShield-Rectangles":meta["rectangles"]})
+                except (RedactError,ValueError,TypeError) as exc:
+                    return self.json(422, {"error":str(exc) if isinstance(exc,RedactError) else "Invalid PDF redaction request."})
             try:
                 selected = self.headers.get("X-CybShield-Clean-Groups")
                 groups = set(selected.split(",")) if selected is not None else None

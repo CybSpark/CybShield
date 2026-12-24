@@ -5,16 +5,20 @@ const en={workspace:"WORKSPACE",audit:"Document audit",local:"Local processing",
 const ru={workspace:"РАБОЧАЯ ОБЛАСТЬ",audit:"Аудит документов",local:"Локальная обработка",localDetail:"Без отправки наружу. Оригиналы не изменяются.",offline:"Локально",preflight:"ПРОВЕРКА ПЕРЕД ОТПРАВКОЙ",hero:"Знайте, что отправляете.",intro:"Проверьте документы Office и PDF на скрытые данные, прежде чем передать их другим.",drop:"Перетащите документы сюда",formats:"DOCX · DOCM · XLSX · XLSM · PPTX · PPTM · PDF",choose:"Выбрать файлы",limit:"До 50 файлов за раз, до 32 МиБ каждый",waiting:"Готово к проверке",demo:"Пробный пример",files:"Проверено файлов",batch:"Текущая сессия",high:"Высокий приоритет",findingTypes:"Места обнаружения",review:"Проверить",reviewNote:"Перед отправкой",incomplete:"Неполная проверка",incompleteNote:"Неподдерживаемые / нечитаемые",results:"Результаты проверки",resultsDetail:"Только количество и расположение. Чувствительные значения не копируются в отчёт.",export:"↓ JSON отчёт",csv:"↓ CSV",clear:"Очистить список",empty:"Добавьте документы или загрузите демонстрационные данные.",notice:"Это не гарантия безопасности.",noticeText:"CybShield проверяет структуру и поддерживаемые текстовые шаблоны Office/PDF и по запросу удаляет некоторые метаданные из копии Office. OCR и редактирование PDF недоступны. Проверьте очищенную копию и оставшиеся замечания; отсутствие срабатываний не гарантирует безопасность.",privacy:"Без телеметрии · Оригиналы не изменяются",no_findings:"Нет срабатываний",info:"Информация",findings:"замечаний",parts:"XML-блоков",pdfParts:"проверенных элементов структуры",pdfReadOnly:"PDF проверяется только на чтение. Очистка и редактирование PDF недоступны.",scanning:"Проверяем",complete:"Проверка завершена",invalid:"Выберите от 1 до 50 файлов.",tooBig:"Файл пустой или больше 32 МиБ.",failed:"Ошибка проверки",demoLabel:"Синтетический пример — не настоящие документы",show:"Показать замечания",hide:"Скрыть замечания",noFlag:"Поддерживаемые правила не выявили замечаний. Это не подтверждает безопасность.",limitResult:"Проверка неполная",cleanCopy:"Очистить метаданные и скачать",cleanDetail:"Удаляет стандартные свойства: автор, последний редактор, заголовок, описание, ключевые слова, организация и подобные поля из отдельной копии. Остальные замечания требуют ручной проверки; значения полей документа, использующих свойства, могут измениться.",cleanBlocked:"Автоочистка недоступна для подписанных, макросодержащих или неполностью проверенных файлов.",cleanManual:"Остальные замечания требуют ручной проверки. Скрытое содержимое, комментарии, макросы и ссылки автоматически не удаляются.",cleaning:"Очищаем метаданные и проверяем копию",cleanDone:"Проверенная копия готова",removed:"свойств удалено",remaining:"оставшихся срабатываний (вхождений)",downloadFailed:"Ошибка очистки",cleanCaution:"Это не подтверждает безопасность копии.",demoClean:"В установленной программе можно проверить PDF без изменений и очистить поддерживаемые метаданные Office в копии. Этот синтетический пример не проверяет и не изменяет реальные файлы."};
 Object.assign(en,{cleanOptions:"Selective cleanup",cleanOptionsDetail:"Choose standard metadata fields for cleaned copies. Original files stay untouched.",batchClean:"Clean supported files to ZIP",groupsLegend:"Metadata groups",groupIdentity:"Author and editor",groupDescription:"Title and description",groupOrganization:"Company and template",groupPrinting:"Last print date",eligible:"eligible Office files",batchMax:"Batch ZIP limit: 128 MiB",batchTooBig:"Selected eligible files exceed the 128 MiB batch limit.",batchDone:"Cleaned copies packaged",skipped:"skipped (see manifest)",before:"Original findings",after:"Copy findings",piiLabel:"Possible personal-data pattern occurrences",removedFields:"Removed properties",copyStatus:"Copy status",originalReport:"Findings below are from the ORIGINAL file.",batchNoOutput:"No cleaned copies created.",chooseGroups:"Choose at least one metadata group.",batchManifest:"ZIP includes comparison manifest; filenames can identify documents."});
 Object.assign(ru,{cleanOptions:"Выборочная очистка",cleanOptionsDetail:"Выберите группы стандартных метаданных для удаления из копий. Оригиналы не изменяются.",batchClean:"Очистить подходящие файлы в ZIP",groupsLegend:"Группы метаданных",groupIdentity:"Автор и редактор",groupDescription:"Название и описание",groupOrganization:"Организация и шаблон",groupPrinting:"Дата последней печати",eligible:"подходящих файлов Office",batchMax:"Лимит ZIP: 128 МиБ",batchTooBig:"Размер подходящих файлов превышает лимит 128 МиБ.",batchDone:"Очищенные копии собраны",skipped:"пропущено (см. манифест)",before:"Срабатывания в оригинале",after:"Срабатывания в копии",piiLabel:"Возможные персональные данные (вхождения)",removedFields:"Удалено свойств",copyStatus:"Статус копии",originalReport:"Ниже — результаты проверки ОРИГИНАЛА.",batchNoOutput:"Очищенные копии не созданы.",chooseGroups:"Выберите хотя бы одну группу метаданных.",batchManifest:"В ZIP входит манифест сравнения; имена файлов могут быть чувствительными."});
+Object.assign(en,{demoClean:"The installed app supports selective Office cleanup and manual raster PDF redaction. This preview uses synthetic examples; real files and editing are disabled.",redactTitle:"Manual PDF redaction",redactWarning:"Creates a separate image-only PDF. Selected pixels are replaced; searchable text, links, forms and annotations are discarded. Review all pages; unmarked visible pixels remain.",closeEditor:"Close",prevPage:"Previous",nextPage:"Next",undoRect:"Undo last",clearPage:"Clear marks on page",redactHow:"Drag over sensitive text or images. Black regions are the pixels that will be replaced in the copy.",confirmRedaction:"I reviewed all pages, checked all marked areas, and understand the output contains only raster images.",redactDownload:"Download redacted raster copy",redactOpen:"Mark redaction areas in PDF",redactBlocked:"Manual redaction unavailable: PDF is incomplete, signed, encrypted, interactive, layered or has prior revisions.",redactLoading:"Rendering page locally…",redactBuilding:"Creating and verifying image-only copy…",redactDone:"Verified image-only copy downloaded. Review it visually before sharing.",redactPages:"pages reviewed",redactMarks:"marked areas",redactPage:"Page",redactFailed:"PDF redaction failed",pdfReadOnly:"PDF inspection is read-only. Eligible PDFs can be edited only by marking raster redaction areas in a separate copy.",noticeText:"CybShield checks limited text patterns and structure. Office metadata cleanup and manual raster PDF redaction create separate copies; no original changes. No OCR, full PII detection or malware scan. Review all remaining visible content."});
+Object.assign(ru,{demoClean:"В установленной программе доступны выборочная очистка Office и ручное редактирование растровой копии PDF. Это демо на синтетических данных; реальные файлы и редактирование отключены.",redactTitle:"Редактирование PDF без текстового слоя",redactWarning:"Создаётся отдельный PDF только из изображений. Выделенные пиксели заменяются; исходный текстовый слой, ссылки, формы и аннотации не переносятся. Всё невыделенное видимое содержимое остаётся — проверьте каждую страницу.",closeEditor:"Закрыть",prevPage:"Назад",nextPage:"Вперёд",undoRect:"Отменить последнее",clearPage:"Снять выделения страницы",redactHow:"Выделите прямоугольником чувствительный текст или изображение. Чёрные области — пиксели, которые будут заменены в копии.",confirmRedaction:"Я проверил все страницы и области и понимаю, что копия будет состоять только из изображений.",redactDownload:"Скачать PDF с удалёнными областями",redactOpen:"Выделить области для удаления",redactBlocked:"Редактирование недоступно: неполная проверка, подпись, шифрование, интерактивная форма, активные действия, слои или прежние редакции.",redactLoading:"Формируем изображение страницы локально…",redactBuilding:"Создаём и проверяем растровую копию…",redactDone:"Проверенная растровая копия скачана. Просмотрите её перед передачей.",redactPages:"страниц просмотрено",redactMarks:"выделенных областей",redactPage:"Страница",redactFailed:"Ошибка редактирования PDF",pdfReadOnly:"Проверка PDF не изменяет исходный файл. Для подходящих PDF можно вручную выделить области в отдельной растровой копии.",noticeText:"CybShield проверяет ограниченные текстовые шаблоны и структуру. Очистка Office и ручное редактирование PDF создают отдельные копии, не изменяя оригинал. OCR и полный анализ ПДн/вредоносного кода недоступны. Проверьте всё оставшееся видимое содержимое."});
 let lang="en";try{lang=localStorage.getItem("cybshield-lang")==="ru"?"ru":"en"}catch{}
 let reports=[],busy=false,demo=false,progressKey="waiting",progressDetail="";
 const reportFiles=new Map(), cleanupResults=new Map();
 let batchResult=null;
+let editor=null;
 const maxBatch=128*1024*1024;
 const t=k=>(lang==="ru"?ru:en)[k]||k;
 function el(tag,text,cls){const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(cls)node.className=cls;return node}
 function progress(key,detail=""){progressKey=key;progressDetail=detail;$("progress").textContent=t(key)+(detail?" · "+detail:"")}
 function translate(){document.documentElement.lang=lang;document.querySelectorAll("[data-key]").forEach(n=>n.textContent=t(n.dataset.key));$("lang").textContent=lang==="en"?"RU":"EN";progress(progressKey,progressDetail);render()}
 function selectedGroups(){return Array.from(document.querySelectorAll(".clean-group:checked")).map(n=>n.value)}
+function redactEligible(r){return !demo&&reportFiles.has(r)&&r.format==="PDF"&&r.status!=="incomplete"&&!r.findings.some(f=>["PDF_SIGNATURE","PDF_ENCRYPTED","PDF_FORM","PDF_XFA","PDF_JAVASCRIPT","PDF_AUTO_ACTION","PDF_EXTERNAL_ACTION","PDF_ACTIVE_MEDIA","PDF_LAYERS","PDF_PREVIOUS_REVISION"].includes(f.code))}
 function eligible(r){return !demo&&reportFiles.has(r)&&r.status!=="incomplete"&&/\.(docx|xlsx|pptx)$/i.test(r.name)&&!r.findings.some(f=>["SIGNATURE","VBA"].includes(f.code))&&r.findings.some(f=>f.code==="AUTHOR")}
 function countFindings(r,onlyPII=false){return r.findings.filter(f=>!onlyPII||f.code.startsWith("PII_")).reduce((a,f)=>a+f.count,0)}
 function render(){
@@ -52,7 +56,12 @@ function render(){
    if(!demo&&reportFiles.has(r)){
      const section=el("div",undefined,"cleanup-actions");
      const blocked=r.status==="incomplete"||r.findings.some(f=>["SIGNATURE","VBA"].includes(f.code))||! /\.(docx|xlsx|pptx)$/i.test(r.name);
-     if(r.format==="PDF") section.append(el("small",t("pdfReadOnly")));
+     if(r.format==="PDF"){
+       section.append(el("small",t("pdfReadOnly")));
+       if(redactEligible(r)){
+         const rb=el("button",t("redactOpen"),"primary");rb.disabled=busy;rb.addEventListener("click",()=>openRedact(r));section.append(rb)
+       }else section.append(el("small",t("redactBlocked")));
+     }
      else if(blocked) section.append(el("small",t("cleanBlocked")));
      else if(r.findings.some(f=>f.code==="AUTHOR")){
        const btn=el("button",t("cleanCopy"),"primary");
@@ -160,11 +169,92 @@ async function cleanBatch(){
   }
   if(!entries.length){batchResult={error:t("batchNoOutput")};return}
   const success=entries.length;
-  entries.push({name:"cybshield-comparison.json",bytes:new TextEncoder().encode(JSON.stringify({version:"0.5.0",warning:"Contains filenames and hashes; not a guarantee of safe disclosure.",files:manifest},null,2))});
+  entries.push({name:"cybshield-comparison.json",bytes:new TextEncoder().encode(JSON.stringify({version:"1.0.0-rc.1",warning:"Contains filenames and hashes; not a guarantee of safe disclosure.",files:manifest},null,2))});
   downloadBlob("cybshield-cleaned.zip",zipStore(entries));
   batchResult={success,skipped:reports.length-success};progress("batchDone");
  }catch(error){batchResult={error:error.message};progress("downloadFailed")}
  finally{busy=false;render()}
+}
+function editorHeader(extra={}){
+ return {"X-CybShield-Token":token,"X-File-Name":encodeURIComponent(editor.report.name),"X-CybShield-SHA256":editor.report.sha256,"Content-Type":"application/octet-stream",...extra}
+}
+async function pdfResponse(path,extra){
+ const response=await fetch(path,{method:"POST",headers:editorHeader(extra),body:reportFiles.get(editor.report)});
+ if(!response.ok){let msg;try{msg=(await response.json()).error}catch{}throw Error(msg||t("redactFailed"))}
+ return response
+}
+function editorControls(){
+ if(!editor)return;
+ const e=editor,n=e.rects.length;
+ $("redact-page").textContent=t("redactPage")+" "+(e.index+1)+" / "+(e.pages||"…")+" · "+e.seen.size+" "+t("redactPages")+" · "+n+" "+t("redactMarks");
+ $("redact-prev").disabled=e.loading||e.index<1;
+ $("redact-next").disabled=e.loading||!e.pages||e.index>=e.pages-1;
+ $("redact-undo").disabled=e.loading||!e.rects.some(r=>r[0]===e.index);
+ $("redact-clear").disabled=$("redact-undo").disabled;
+ $("redact-close").disabled=e.loading;
+ $("redact-confirm").disabled=e.loading||e.seen.size!==e.pages||!n;
+ $("redact-download").disabled=e.loading||!e.pages||e.seen.size!==e.pages||!n||!$("redact-confirm").checked;
+}
+function drawEditor(temp=null){
+ const c=$("redact-canvas"),ctx=c.getContext("2d");
+ ctx.clearRect(0,0,c.width,c.height);
+ if(editor?.bitmap){
+   ctx.drawImage(editor.bitmap,0,0);
+   ctx.fillStyle="#000";
+   for(const r of editor.rects.filter(r=>r[0]===editor.index).concat(temp?[temp]:[]))
+     ctx.fillRect(r[1],r[2],r[3]-r[1],r[4]-r[2]);
+ }
+}
+async function loadEditorPage(index){
+ const e=editor;if(!e||e.loading)return;
+ e.loading=true;e.start=null;$("redact-status").textContent=t("redactLoading");editorControls();
+ try{
+   const res=await pdfResponse("/api/pdf/preview",{"X-CybShield-Page":String(index)});
+   if(res.headers.get("Content-Type")!=="image/png")throw Error(t("redactFailed"));
+   const pages=Number(res.headers.get("X-CybShield-Pages")),w=Number(res.headers.get("X-CybShield-Width")),h=Number(res.headers.get("X-CybShield-Height"));
+   if(!Number.isInteger(pages)||pages<1||pages>20||!Number.isInteger(w)||!Number.isInteger(h)||w*h>5000000||w<1||h<1||index>=pages||(e.pages&&e.pages!==pages))throw Error(t("redactFailed"));
+   const bitmap=await createImageBitmap(await res.blob());
+   if(bitmap.width!==w||bitmap.height!==h){bitmap.close();throw Error(t("redactFailed"))}
+   if(e.bitmap)e.bitmap.close();
+   e.bitmap=bitmap;e.index=index;e.pages=pages;e.seen.add(index);
+   $("redact-canvas").width=w;$("redact-canvas").height=h;
+   drawEditor();$("redact-status").textContent="";
+ }catch(error){$("redact-status").textContent=t("redactFailed")+" · "+error.message}
+ finally{e.loading=false;editorControls()}
+}
+function openRedact(report){
+ if(busy||!redactEligible(report))return;
+ busy=true;editor={report,index:0,pages:0,rects:[],seen:new Set(),bitmap:null,loading:false,start:null};
+ $("redact-confirm").checked=false;
+ const c=$("redact-canvas");c.width=1;c.height=1;
+ $("redact-dialog").showModal();render();editorControls();loadEditorPage(0)
+}
+function closeRedact(){
+ if(!editor||editor.loading)return;
+ if(editor.bitmap)editor.bitmap.close();
+ editor=null;busy=false;$("redact-dialog").close();const c=$("redact-canvas");c.width=1;c.height=1;render()
+}
+function editorPoint(ev){
+ const c=$("redact-canvas"),b=c.getBoundingClientRect();
+ return [Math.max(0,Math.min(c.width,(ev.clientX-b.left)*c.width/b.width)),Math.max(0,Math.min(c.height,(ev.clientY-b.top)*c.height/b.height))]
+}
+function editorRect(a,b){
+ return [editor.index,Math.floor(Math.min(a[0],b[0])),Math.floor(Math.min(a[1],b[1])),Math.ceil(Math.max(a[0],b[0])),Math.ceil(Math.max(a[1],b[1]))]
+}
+async function downloadRedacted(){
+ const e=editor;if(!e||e.loading||e.seen.size!==e.pages||!e.rects.length||!$("redact-confirm").checked)return;
+ e.loading=true;$("redact-status").textContent=t("redactBuilding");editorControls();
+ try{
+   const res=await pdfResponse("/api/pdf/redact",{"X-CybShield-Rectangles":JSON.stringify(e.rects),"X-CybShield-Review-Confirmed":"yes"});
+   if(res.headers.get("Content-Type")!=="application/pdf"||Number(res.headers.get("X-CybShield-Pages"))!==e.pages||Number(res.headers.get("X-CybShield-Rectangles"))!==e.rects.length)throw Error(t("redactFailed"));
+   const bytes=new Uint8Array(await res.arrayBuffer());
+   const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),x=>x.toString(16).padStart(2,"0")).join("");
+   if(hash!==res.headers.get("X-CybShield-Cleaned-SHA256"))throw Error("Output digest mismatch.");
+   const name=e.report.name.replace(/\.pdf$/i,"_redacted_raster.pdf").replace(/[\\/:*?"<>|\x00-\x1f]/g,"_");
+   downloadBlob(name,new Blob([bytes],{type:"application/pdf"}));
+   $("redact-status").textContent=t("redactDone");
+ }catch(error){$("redact-status").textContent=t("redactFailed")+" · "+error.message}
+ finally{e.loading=false;editorControls()}
 }
 function synthetic(){
  const f=(code,severity,title,title_ru,location,count)=>({code,severity,title,title_ru,location,count});
@@ -189,9 +279,24 @@ $("drop").addEventListener("drop",e=>{e.preventDefault();$("drop").classList.rem
 $("files").addEventListener("change",e=>{run(Array.from(e.target.files));e.target.value=""});
 $("demo").addEventListener("click",()=>{if(!busy){reportFiles.clear();cleanupResults.clear();batchResult=null;reports=synthetic();demo=true;progress("demoLabel");render()}});
 $("clear").addEventListener("click",()=>{reports=[];reportFiles.clear();cleanupResults.clear();batchResult=null;demo=false;progress("waiting");render()});
+if(typeof openRedact==="function"){
+ const c=$("redact-canvas");
+ $("redact-dialog").addEventListener("cancel",e=>{e.preventDefault();closeRedact()});
+ $("redact-close").addEventListener("click",closeRedact);
+ $("redact-prev").addEventListener("click",()=>loadEditorPage(editor.index-1));
+ $("redact-next").addEventListener("click",()=>loadEditorPage(editor.index+1));
+ $("redact-confirm").addEventListener("change",editorControls);
+ $("redact-undo").addEventListener("click",()=>{const i=editor.rects.findLastIndex(r=>r[0]===editor.index);if(i>=0)editor.rects.splice(i,1);$("redact-confirm").checked=false;drawEditor();editorControls()});
+ $("redact-clear").addEventListener("click",()=>{editor.rects=editor.rects.filter(r=>r[0]!==editor.index);$("redact-confirm").checked=false;drawEditor();editorControls()});
+ c.addEventListener("pointerdown",ev=>{if(!editor||editor.loading||!editor.bitmap||editor.rects.length>=200||ev.button!==0)return;ev.preventDefault();editor.start=editorPoint(ev);c.setPointerCapture(ev.pointerId)});
+ c.addEventListener("pointermove",ev=>{if(editor?.start)drawEditor(editorRect(editor.start,editorPoint(ev)))});
+ c.addEventListener("pointerup",ev=>{if(!editor?.start)return;const r=editorRect(editor.start,editorPoint(ev));editor.start=null;if(r[3]-r[1]>=2&&r[4]-r[2]>=2){editor.rects.push(r);$("redact-confirm").checked=false}drawEditor();editorControls()});
+ c.addEventListener("pointercancel",()=>{if(editor){editor.start=null;drawEditor()}});
+ $("redact-download").addEventListener("click",downloadRedacted)
+}
 $("batch-clean").addEventListener("click",()=>{if(!demo)cleanBatch()});
 document.querySelectorAll(".clean-group").forEach(n=>n.addEventListener("change",render));
 $("lang").addEventListener("click",()=>{lang=lang==="en"?"ru":"en";try{localStorage.setItem("cybshield-lang",lang)}catch{};translate()});
-$("export").addEventListener("click",()=>download(demo?"cybshield-DEMO.json":"cybshield-report.json",JSON.stringify({demo,version:"0.5.0",reports},null,2),"application/json"));
+$("export").addEventListener("click",()=>download(demo?"cybshield-DEMO.json":"cybshield-report.json",JSON.stringify({demo,version:"1.0.0-rc.1",reports},null,2),"application/json"));
 $("csv").addEventListener("click",()=>{const rows=[["demo","file","status","code","severity","location","count","description","limitations"]];for(const r of reports){for(const f of r.findings.length?r.findings:[{}])rows.push([demo,r.name,r.status,f.code,f.severity,f.location,f.count,f.title,r.limitations.join("; ")])}download(demo?"cybshield-DEMO.csv":"cybshield-report.csv","\ufeff"+rows.map(row=>row.map(csvCell).join(",")).join("\r\n"),"text/csv")});
 translate();

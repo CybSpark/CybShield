@@ -81,6 +81,19 @@ try:
         text_report=json.load(resp)
     assert "PII_EMAIL" in {f["code"] for f in text_report["findings"]}
     assert MAIL not in json.dumps(text_report)
+    # Render a PDF page and generate a new image-only redacted copy using the actual EXE.
+    headers={"X-CybShield-Token":token,"X-File-Name":"synthetic-text.pdf",
+             "X-CybShield-SHA256":hashlib.sha256(pdf_text).hexdigest()}
+    with urlopen(Request(base+"/api/pdf/preview",data=pdf_text,headers={**headers,"X-CybShield-Page":"0"}),timeout=45) as r:
+        assert r.headers["X-CybShield-Width"]=="800"
+        assert r.read().startswith(b"\x89PNG")
+    with urlopen(Request(base+"/api/pdf/redact",data=pdf_text,headers={
+        **headers,"X-CybShield-Rectangles":"[[0,5,155,650,245]]","X-CybShield-Review-Confirmed":"yes"}),timeout=75) as r:
+        img_pdf=r.read();assert r.headers["X-CybShield-Cleaned-SHA256"]==hashlib.sha256(img_pdf).hexdigest()
+    from pypdf import PdfReader
+    verified=PdfReader(io.BytesIO(img_pdf),strict=True)
+    assert verified.pages[0].extract_text()=="" and MAIL.encode() not in img_pdf
+    assert set(verified.pages[0]["/Resources"].keys())=={"/XObject"}
     print("CybShield: frozen Windows executable served web assets and processed synthetic data successfully.")
 finally:
     if process.poll() is None:
