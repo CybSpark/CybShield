@@ -8,6 +8,8 @@ An offline, read-only privacy preflight for Office documents.
 
 [English](README.md) · [Русский](README.ru.md)
 
+[![Tests](https://github.com/CybSpark/CybShield/actions/workflows/tests.yml/badge.svg)](https://github.com/CybSpark/CybShield/actions)
+
 </div>
 
 CybShield inspects Word, Excel and PowerPoint documents for structural privacy risks that are easy to miss when you only see the rendered page. It runs locally, requires no Microsoft Office installation, and never modifies the originals.
@@ -17,6 +19,14 @@ CybShield inspects Word, Excel and PowerPoint documents for structural privacy r
 Download [demo.html](demo.html) using GitHub’s download button and open it locally. This is a self-contained synthetic preview; file selection is disabled and it cannot inspect real documents.
 
 For the real scanner, double-click `start-windows.cmd` on Windows, or run `sh start.sh` on Linux/macOS. Then open http://localhost:8791. Python is required, but no external packages.
+
+## Screenshots
+
+Actual screenshots from the automated Chromium browser test using **synthetic demo data**.
+
+![CybShield desktop dashboard](docs/cybshield-desktop.webp)
+
+[Mobile layout (Russian)](docs/cybshield-mobile.webp)
 
 ## Quick start
 
