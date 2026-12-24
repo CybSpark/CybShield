@@ -122,3 +122,9 @@ This release is a preview, not a certified disclosure tool. The 1.0 release cand
 - Packaging and usability improvements; signature work is deferred.
 
 No hospital records, actual personal data or production files are included.
+
+## Screenshot
+
+Actual Chromium test screenshot containing synthetic data only.
+
+![CybShield document inspection](docs/cybshield-desktop.webp)
