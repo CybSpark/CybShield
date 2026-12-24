@@ -7,9 +7,77 @@ Object.assign(en,{cleanOptions:"Selective cleanup",cleanOptionsDetail:"Choose st
 Object.assign(ru,{cleanOptions:"Выборочная очистка",cleanOptionsDetail:"Выберите группы стандартных метаданных для удаления из копий. Оригиналы не изменяются.",batchClean:"Очистить подходящие файлы в ZIP",groupsLegend:"Группы метаданных",groupIdentity:"Автор и редактор",groupDescription:"Название и описание",groupOrganization:"Организация и шаблон",groupPrinting:"Дата последней печати",eligible:"подходящих файлов Office",batchMax:"Лимит ZIP: 128 МиБ",batchTooBig:"Размер подходящих файлов превышает лимит 128 МиБ.",batchDone:"Очищенные копии собраны",skipped:"пропущено (см. манифест)",before:"Срабатывания в оригинале",after:"Срабатывания в копии",piiLabel:"Возможные персональные данные (вхождения)",removedFields:"Удалено свойств",copyStatus:"Статус копии",originalReport:"Ниже — результаты проверки ОРИГИНАЛА.",batchNoOutput:"Очищенные копии не созданы.",chooseGroups:"Выберите хотя бы одну группу метаданных.",batchManifest:"В ZIP входит манифест сравнения; имена файлов могут быть чувствительными."});
 Object.assign(en,{demoClean:"The installed app supports selective Office cleanup and manual raster PDF redaction. This preview uses synthetic examples; real files and editing are disabled.",redactTitle:"Manual PDF redaction",redactWarning:"Creates a separate image-only PDF. Selected pixels are replaced; searchable text, links, forms and annotations are discarded. Review all pages; unmarked visible pixels remain.",closeEditor:"Close",prevPage:"Previous",nextPage:"Next",undoRect:"Undo last",clearPage:"Clear marks on page",redactHow:"Drag over sensitive text or images. Black regions are the pixels that will be replaced in the copy.",confirmRedaction:"I reviewed all pages, checked all marked areas, and understand the output contains only raster images.",redactDownload:"Download redacted raster copy",redactOpen:"Mark redaction areas in PDF",redactBlocked:"Manual redaction unavailable: PDF is incomplete, signed, encrypted, interactive, layered or has prior revisions.",redactLoading:"Rendering page locally…",redactBuilding:"Creating and verifying image-only copy…",redactDone:"Verified image-only copy downloaded. Review it visually before sharing.",redactPages:"pages reviewed",redactMarks:"marked areas",redactPage:"Page",redactFailed:"PDF redaction failed",pdfReadOnly:"PDF inspection is read-only. Eligible PDFs can be edited only by marking raster redaction areas in a separate copy.",noticeText:"CybShield checks limited text patterns and structure. Office metadata cleanup and manual raster PDF redaction create separate copies; no original changes. No OCR, full PII detection or malware scan. Review all remaining visible content."});
 Object.assign(ru,{demoClean:"В установленной программе доступны выборочная очистка Office и ручное редактирование растровой копии PDF. Это демо на синтетических данных; реальные файлы и редактирование отключены.",redactTitle:"Редактирование PDF без текстового слоя",redactWarning:"Создаётся отдельный PDF только из изображений. Выделенные пиксели заменяются; исходный текстовый слой, ссылки, формы и аннотации не переносятся. Всё невыделенное видимое содержимое остаётся — проверьте каждую страницу.",closeEditor:"Закрыть",prevPage:"Назад",nextPage:"Вперёд",undoRect:"Отменить последнее",clearPage:"Снять выделения страницы",redactHow:"Выделите прямоугольником чувствительный текст или изображение. Чёрные области — пиксели, которые будут заменены в копии.",confirmRedaction:"Я проверил все страницы и области и понимаю, что копия будет состоять только из изображений.",redactDownload:"Скачать PDF с удалёнными областями",redactOpen:"Выделить области для удаления",redactBlocked:"Редактирование недоступно: неполная проверка, подпись, шифрование, интерактивная форма, активные действия, слои или прежние редакции.",redactLoading:"Формируем изображение страницы локально…",redactBuilding:"Создаём и проверяем растровую копию…",redactDone:"Проверенная растровая копия скачана. Просмотрите её перед передачей.",redactPages:"страниц просмотрено",redactMarks:"выделенных областей",redactPage:"Страница",redactFailed:"Ошибка редактирования PDF",pdfReadOnly:"Проверка PDF не изменяет исходный файл. Для подходящих PDF можно вручную выделить области в отдельной растровой копии.",noticeText:"CybShield проверяет ограниченные текстовые шаблоны и структуру. Очистка Office и ручное редактирование PDF создают отдельные копии, не изменяя оригинал. OCR и полный анализ ПДн/вредоносного кода недоступны. Проверьте всё оставшееся видимое содержимое."});
+Object.assign(en,{
+ resultsDetail:"Counts and locations only. File names, locations and hashes may identify documents; review exports before sharing.",
+ filterLabel:"Show results",allResults:"All files",onlyIncomplete:"Incomplete checks",onlyHigh:"High-priority findings",onlyReview:"Other review findings",onlyNone:"No flagged findings",
+ orderLabel:"Order",orderRisk:"Review priority first",orderInput:"Original file order",shown:"Shown",filterNote:"Filters change the display only. Exports and batch cleanup use all files.",filteredEmpty:"No files match this filter.",
+ highFile:"High-priority findings",reasonIncomplete:"Cleanup refused: inspection is incomplete.",reasonSigned:"Cleanup refused: signature or macro indicators.",reasonFormat:"Cleanup is limited to unsigned DOCX, XLSX and PPTX.",reasonNoProperties:"No supported standard descriptive properties were detected.",reasonMissing:"The original is unavailable in this session.",reasonPDF:"PDF is handled by the separate manual raster-copy workflow.",
+ reasonNotSelected:"None of the selected groups could be safely removed.",reasonError:"Copy not created",reasonSize:"The complete ZIP size limit would be exceeded.",reasonSession:"Report retention limit reached; inspect this file in a separate session.",
+ invalidComparison:"Copy or comparison verification failed; nothing downloaded.",comparisonTitle:"Copy verification",removedList:"Standard properties actually removed",ruleComparison:"Finding occurrences by rule",ruleCol:"Rule",beforeCol:"Original",afterCol:"Copy",locationsCol:"Finding locations",unchanged:"Unedited package-part payloads checked; selected property nodes verified; copy rescanned; output SHA-256 matched.",
+ manualRemaining:"Remaining findings need manual review. A verified copy is not certified safe.",notFlaggedCopy:"No supported rule flagged the copy; other content may remain.",verifiedDownload:"Verified copy download started",verifiedPackaged:"Verified copy included in ZIP",copyName:"Copy filename",skippedDetails:"Skipped files",batchScope:"Batch applies to all eligible files, including those hidden by filters.",pagePrev:"Previous findings",pageNext:"Next findings",
+ groupIdentity:"Author and editor",groupDescription:"Title and description",groupOrganization:"Company and template",groupPrinting:"Last print date",reasonNoOutput:"No copies created; review skipped reasons.",
+ creator:"Author",lastModifiedBy:"Last editor",title:"Title",subject:"Subject",description:"Description",keywords:"Keywords",Company:"Company",Manager:"Manager",Template:"Template",lastPrinted:"Last print date"
+});
+Object.assign(ru,{
+ resultsDetail:"Только количества и расположение. Имена файлов, пути частей и хеши могут идентифицировать документы; проверяйте экспорт перед отправкой.",
+ filterLabel:"Показать результаты",allResults:"Все файлы",onlyIncomplete:"Неполные проверки",onlyHigh:"Высокий приоритет",onlyReview:"Другие замечания",onlyNone:"Нет срабатываний",
+ orderLabel:"Порядок",orderRisk:"Сначала требующие внимания",orderInput:"Порядок исходных файлов",shown:"Показано",filterNote:"Фильтры меняют только отображение. Экспорт и пакетная очистка используют все файлы.",filteredEmpty:"Нет файлов, соответствующих фильтру.",
+ highFile:"Высокий приоритет",reasonIncomplete:"Очистка отклонена: проверка неполная.",reasonSigned:"Очистка отклонена: признаки подписи или макросов.",reasonFormat:"Очистка доступна только для неподписанных DOCX, XLSX и PPTX.",reasonNoProperties:"Поддерживаемые стандартные описательные свойства не обнаружены.",reasonMissing:"Исходный файл недоступен в этом сеансе.",reasonPDF:"Для PDF предусмотрена отдельная ручная обработка растровой копии.",
+ reasonNotSelected:"Ни одно свойство выбранных групп нельзя безопасно удалить.",reasonError:"Копия не создана",reasonSize:"Будет превышен лимит полного ZIP-архива.",reasonSession:"Лимит хранения результатов исчерпан; проверьте этот файл в отдельном сеансе.",
+ invalidComparison:"Не удалось проверить копию или сравнение; скачивания нет.",comparisonTitle:"Проверка копии",removedList:"Удалённые стандартные свойства",ruleComparison:"Срабатывания по правилам",ruleCol:"Правило",beforeCol:"Оригинал",afterCol:"Копия",locationsCol:"Места обнаружения",unchanged:"Сверены неизменённые части пакета и удалённые свойства; выполнена повторная проверка копии и сверка SHA-256.",
+ manualRemaining:"Оставшиеся замечания требуют ручной проверки. Проверка копии не удостоверяет её безопасность.",notFlaggedCopy:"Поддерживаемые правила не выявили замечаний, но другие данные могут остаться.",verifiedDownload:"Начато скачивание проверенной копии",verifiedPackaged:"Проверенная копия включена в ZIP",copyName:"Имя копии",skippedDetails:"Пропущенные файлы",batchScope:"Пакетная очистка применяется ко всем подходящим файлам, включая скрытые фильтром.",pagePrev:"Предыдущие замечания",pageNext:"Следующие замечания",
+ groupIdentity:"Автор и редактор",groupDescription:"Название и описание",groupOrganization:"Организация и шаблон",groupPrinting:"Дата последней печати",reasonNoOutput:"Копии не созданы; проверьте причины пропуска.",
+ creator:"Автор",lastModifiedBy:"Последний редактор",title:"Заголовок",subject:"Тема",description:"Описание",keywords:"Ключевые слова",Company:"Организация",Manager:"Руководитель",Template:"Шаблон",lastPrinted:"Последняя печать"
+});
+const VERSION="1.0.0-rc.4", MAX_FILE_BYTES=32*1024*1024, MAX_COMPARISON=64*1024, MAX_MANIFEST=4*1024*1024;
+const MAX_SESSION_REPORT_BYTES=16*1024*1024, MAX_REPORT_BYTES=8*1024*1024, MAX_SESSION_FINDINGS=20000, FINDINGS_PAGE=50;
+const groupKeys={identity:"groupIdentity",description:"groupDescription",organization:"groupOrganization",printing:"groupPrinting"};
+const fieldGroups={creator:"identity",lastModifiedBy:"identity",title:"description",subject:"description",description:"description",keywords:"description",Company:"organization",Manager:"organization",Template:"organization",lastPrinted:"printing"};
+const reasonEnglish={
+ "No standard descriptive properties can be safely removed.":"reasonNotSelected",
+ "No supported descriptive properties to remove.":"reasonNoProperties",
+ "Signed or macro-enabled documents are not modified.":"reasonSigned",
+ "Cleanup requires a complete DOCX, XLSX or PPTX inspection.":"reasonIncomplete",
+ "Cleanup is available only for DOCX, XLSX or PPTX; PDF is read-only.":"reasonFormat"
+};
+const limitationRu={
+ "Finding limit reached; results are incomplete.":"Достигнут лимит замечаний; результаты неполные.",
+ "Unsupported file type. Use DOCX/DOCM, XLSX/XLSM, PPTX/PPTM or PDF.":"Неподдерживаемый тип файла. Используйте DOCX/DOCM, XLSX/XLSM, PPTX/PPTM или PDF.",
+ "File exceeds the compressed size limit.":"Файл превышает лимит сжатого размера.",
+ "Invalid PDF header.":"Некорректный заголовок PDF.",
+ "Invalid archive end record.":"Некорректная завершающая запись ZIP.",
+ "Cannot safely read Office ZIP package (unsupported, corrupted or encrypted).":"Не удалось безопасно прочитать ZIP-пакет Office: неподдерживаемый, повреждённый или зашифрованный.",
+ "Duplicate or canonically conflicting archive names.":"Дублирующиеся или конфликтующие имена частей ZIP.",
+ "Noncanonical archive path.":"Недопустимый путь части ZIP.",
+ "Invalid archive directory record.":"Некорректная центральная запись ZIP.",
+ "Archive entry count exceeds limit.":"Превышено допустимое число записей ZIP.",
+ "Expanded package limit or nonempty directory entry.":"Превышен лимит развёрнутого пакета или обнаружена непустая запись каталога.",
+ "Archive payload integrity verification failed.":"Не удалось подтвердить целостность содержимого ZIP.",
+ "One or more required XML parts could not be inspected.":"Не удалось проверить одну или несколько необходимых XML-частей.",
+ "An inspected XML part exceeds the size limit.":"XML-часть превышает допустимый размер.",
+ "Unexpected Office main document structure.":"Неожиданная структура основной части Office.",
+ "Unexpected package content-type manifest.":"Неожиданная структура манифеста пакета.",
+ "Pattern inspection text limit reached; remaining text not inspected.":"Достигнут лимит проверки текста; остальной текст не проверен.",
+ "Office worker memory limit unavailable; inspection refused.":"Не удалось установить лимит памяти рабочего процесса Office; проверка отклонена.",
+ "Office inspection worker could not complete within limits.":"Рабочий процесс Office не завершил проверку в пределах ограничений.",
+ "PDF revision structure could not be verified.":"Не удалось подтвердить структуру редакций PDF.",
+ "Hybrid PDF xref revision structure cannot be completely verified.":"Невозможно полностью проверить гибридную структуру редакций PDF.",
+ "Encrypted PDF: content not inspected; passwords are not accepted.":"PDF зашифрован: содержимое не проверено; пароль не запрашивается.",
+ "PDF text limit reached; remaining patterns not inspected.":"Достигнут лимит текста PDF; оставшиеся шаблоны не проверены.",
+ "PDF text inspection page limit reached; remaining pages not inspected.":"Достигнут лимит страниц PDF; оставшиеся страницы не проверены.",
+ "PDF page tree is inconsistent; text inspection withheld.":"Несогласованное дерево страниц PDF; текст не проверялся.",
+ "A PDF page exceeds the text extraction content limit.":"Страница PDF превышает допустимый объём извлечения текста.",
+ "PDF parser reported a structural warning; inspection incomplete.":"Парсер PDF сообщил о проблеме структуры; проверка неполная.",
+ "PDF parsing incomplete: malformed or unsupported structure, encryption or parser limit.":"Проверка PDF неполная: повреждённая или неподдерживаемая структура, шифрование или лимит парсера.",
+ "PDF inspection worker could not complete within limits.":"Рабочий процесс PDF не завершил проверку в пределах ограничений.",
+ "PDF worker memory limit unavailable; inspection refused.":"Не удалось установить лимит памяти рабочего процесса PDF; проверка отклонена.",
+ "PDF structure limit reached; remaining objects were not inspected.":"Достигнут лимит структуры PDF; оставшиеся объекты не проверены.",
+ "PDF text extraction incomplete on one or more pages.":"Не удалось полностью извлечь текст на одной или нескольких страницах."
+};
+const reasonText=reason=>Object.hasOwn(reasonEnglish,reason)?t(reasonEnglish[reason]):lang==="ru"&&Object.hasOwn(limitationRu,reason)?limitationRu[reason]:t(reason);
 let lang="en";try{lang=localStorage.getItem("cybshield-lang")==="ru"?"ru":"en"}catch{}
 let reports=[],busy=false,demo=false,progressKey="waiting",progressDetail="";
-const reportFiles=new Map(), cleanupResults=new Map();
+const reportFiles=new Map(), cleanupResults=new Map(), findingPages=new Map();
 let batchResult=null;
 let editor=null;
 const maxBatch=128*1024*1024;
@@ -19,8 +87,72 @@ function progress(key,detail=""){progressKey=key;progressDetail=detail;$("progre
 function translate(){document.documentElement.lang=lang;document.querySelectorAll("[data-key]").forEach(n=>n.textContent=t(n.dataset.key));$("lang").textContent=lang==="en"?"RU":"EN";progress(progressKey,progressDetail);render()}
 function selectedGroups(){return Array.from(document.querySelectorAll(".clean-group:checked")).map(n=>n.value)}
 function redactEligible(r){return !demo&&reportFiles.has(r)&&r.format==="PDF"&&r.status!=="incomplete"&&!r.findings.some(f=>["PDF_SIGNATURE","PDF_ENCRYPTED","PDF_FORM","PDF_XFA","PDF_JAVASCRIPT","PDF_AUTO_ACTION","PDF_EXTERNAL_ACTION","PDF_ACTIVE_MEDIA","PDF_LAYERS","PDF_PREVIOUS_REVISION"].includes(f.code))}
-function eligible(r){return !demo&&reportFiles.has(r)&&r.status!=="incomplete"&&/\.(docx|xlsx|pptx)$/i.test(r.name)&&!r.findings.some(f=>["SIGNATURE","VBA"].includes(f.code))&&r.findings.some(f=>f.code==="AUTHOR")}
+function cleanupReason(r){
+ if(r.status==="incomplete")return "reasonIncomplete";
+ if(r.format==="PDF")return "reasonPDF";
+ if(r.findings.some(f=>["SIGNATURE","VBA"].includes(f.code)))return "reasonSigned";
+ if(!/\.(docx|xlsx|pptx)$/i.test(r.name))return "reasonFormat";
+ if(!reportFiles.has(r))return "reasonMissing";
+ if(!r.findings.some(f=>f.code==="AUTHOR"))return "reasonNoProperties";
+ return null
+}
+function eligible(r){return !demo&&!cleanupReason(r)}
 function countFindings(r,onlyPII=false){return r.findings.filter(f=>!onlyPII||f.code.startsWith("PII_")).reduce((a,f)=>a+f.count,0)}
+function bucket(r){return r.status==="incomplete"?"incomplete":r.findings.some(f=>f.severity==="high")?"high":r.status==="review"?"review":"no_findings"}
+function visibleReports(){
+ const ranks={incomplete:0,high:1,review:2,no_findings:3}, filter=$("risk-filter").value;
+ const shown=reports.filter(r=>filter==="all"||bucket(r)===filter);
+ return $("risk-order").value==="risk"?shown.sort((a,b)=>ranks[bucket(a)]-ranks[bucket(b)]):shown;
+}
+function renderFindings(body,r){
+ const page=Math.min(findingPages.get(r)||0,Math.max(0,Math.ceil(r.findings.length/FINDINGS_PAGE)-1));
+ const start=page*FINDINGS_PAGE,end=Math.min(start+FINDINGS_PAGE,r.findings.length);
+ for(const f of r.findings.slice(start,end)){
+   const item=el("div",undefined,"finding"), text=el("div");
+   text.append(el("strong",lang==="ru"?f.title_ru:f.title),el("small",f.location+" · "+f.code));
+   item.append(el("span",t(f.severity),"chip "+f.severity),text,el("span","×"+f.count,"finding-count"));
+   body.append(item);
+ }
+ if(r.findings.length>FINDINGS_PAGE){
+   const nav=el("div",undefined,"finding-pagination");
+   const prev=el("button",t("pagePrev"),"secondary"),next=el("button",t("pageNext"),"secondary");
+   prev.disabled=page===0;next.disabled=end>=r.findings.length;
+   prev.addEventListener("click",()=>{findingPages.set(r,page-1);render()});
+   next.addEventListener("click",()=>{findingPages.set(r,page+1);render()});
+   nav.append(prev,el("small",t("shown")+" "+(start+1)+"–"+end+" / "+r.findings.length),next);body.append(nav);
+ }
+}
+function renderComparison(section,result){
+ const msg=result.error?t("downloadFailed")+" · "+reasonText(result.error):(result.delivery==="packaged"?t("verifiedPackaged"):t("verifiedDownload"))+". "+t("removedFields")+": "+result.removed+". "+t("cleanCaution");
+ section.append(el("p",msg,result.error?"limits":"cleanup-result"));
+ if(result.error)return;
+ section.append(el("small",t("copyName")+": "+result.copy));
+ const cmp=el("div",undefined,"comparison");
+ cmp.append(el("div",t("before")+": "+result.before),el("div",t("after")+": "+result.remaining),
+            el("div",t("piiLabel")+": "+result.beforePII+" → "+result.remainingPII),el("div",t("copyStatus")+": "+t(result.status)),
+            el("div",t("locationsCol")+": "+result.before_locations+" → "+result.remaining_locations),el("div",t("removedFields")+": "+result.removed));
+ section.append(cmp,el("small",t("unchanged")));
+ const removed=el("div",undefined,"comparison-detail");
+ removed.append(el("strong",t("removedList")));
+ for(const field of result.removed_fields){
+   const row=el("div",undefined,"removed-field"), label=el("div");
+   label.append(el("span",t(field.field)+" ("+t(groupKeys[field.group])+")"),el("small",field.part+" · "+field.field));
+   row.append(label,el("b","×"+field.count));removed.append(row);
+ }
+ const table=el("table",undefined,"comparison-rules"),caption=el("caption",t("ruleComparison")),thead=el("thead"),tr=el("tr");
+ for(const key of ["ruleCol","beforeCol","afterCol"]){const th=el("th",t(key));th.scope="col";tr.append(th)}
+ thead.append(tr);table.append(caption,thead);const tbody=el("tbody");
+ for(const rule of result.rules){const row=el("tr"),th=el("th",undefined);th.scope="row";th.append(el("span",lang==="ru"?rule.title_ru:rule.title),el("small",rule.code+" · "+t(rule.severity)));row.append(th,el("td",String(rule.before)),el("td",String(rule.after),rule.after>0?"residual":""));tbody.append(row)}
+ table.append(tbody);section.append(removed,table,el("small",result.remaining?t("manualRemaining"):t("notFlaggedCopy")),el("small",t("originalReport")));
+}
+function renderBatchDetails(){
+ const box=$("batch-details");box.replaceChildren();
+ const skipped=batchResult?.files?.filter(f=>f.status==="skipped")||[];
+ if(!skipped.length)return;
+ const details=el("details"),summary=el("summary",t("skippedDetails")+" ("+skipped.length+")"),list=el("ul");
+ for(const file of skipped){const li=el("li");li.append(el("strong",file.name),el("small",reasonText(file.reason)));list.append(li)}
+ details.append(summary,list);box.append(details)
+}
 function render(){
  $("total").textContent=reports.length;
  const findings=reports.flatMap(r=>r.findings);
@@ -28,95 +160,162 @@ function render(){
  $("clean-panel").hidden=!demo&&!elig.length;
  $("batch-clean").disabled=busy||demo||!elig.length||!selectedGroups().length;
  document.querySelectorAll(".clean-group").forEach(n=>n.disabled=busy||demo);
- $("batch-count").textContent=elig.length+" "+t("eligible")+" · "+t("batchMax")+" · "+t("batchManifest");
+ $("batch-count").textContent=elig.length+" "+t("eligible")+" · "+t("batchMax")+" · "+t("batchManifest")+" "+t("batchScope");
  $("batch-result").textContent=batchResult?(batchResult.error?t("downloadFailed")+" · "+batchResult.error:t("batchDone")+": "+batchResult.success+" · "+batchResult.skipped+" "+t("skipped")):"";
  $("pii-summary").textContent=reports.length?t("piiLabel")+": "+reports.reduce((a,r)=>a+countFindings(r,true),0):"";
  $("high").textContent=findings.filter(f=>f.severity==="high").length;
  $("review").textContent=findings.filter(f=>f.severity==="review").length;
  $("incomplete").textContent=reports.filter(r=>r.status==="incomplete").length;
  $("empty").hidden=reports.length>0;
+ const shown=visibleReports();
+ $("result-filters").hidden=!reports.length;$("filter-note").hidden=!reports.length;
+ $("shown-count").textContent=t("shown")+" "+shown.length+" / "+reports.length;
+ $("filtered-empty").hidden=!reports.length||shown.length>0;
+ renderBatchDetails();
  for(const id of ["export","csv","clear"]){$(id).disabled=busy||!reports.length}
  for(const id of ["choose","demo","files"]){$(id).disabled=busy}
  $("drop").setAttribute("aria-disabled",String($("choose").disabled));
  const box=$("results");box.replaceChildren();
  if(demo){const label=el("div",t("demoLabel"),"report limits");box.append(label,el("p",t("demoClean"),"limits"))}
- for(const r of reports){
+ for(const r of shown){
    const report=el("article",undefined,"report"), head=el("div",undefined,"report-head"), details=el("div");
    details.append(el("h3",r.name),el("small",r.format+" · "+r.findings.length+" "+t("findings")+" · "+r.parts_inspected+" "+t(r.format==="PDF"?"pdfParts":"parts")));
-   head.append(details,el("span",t(r.status),"chip "+r.status));report.append(head);
+   const risk=bucket(r);head.append(details,el("span",risk==="high"?t("highFile"):t(r.status),"chip "+risk));report.append(head);
    const body=el("div",undefined,"report-body");
-   if(r.limitations?.length){for(const message of r.limitations)body.append(el("p",t("limitResult")+" · "+message,"limits"))}
+   if(r.limitations?.length){for(const message of r.limitations)body.append(el("p",t("limitResult")+" · "+reasonText(message),"limits"))}
    if(!r.findings.length&&r.status==="no_findings")body.append(el("p",t("noFlag"),"limits"));
-   for(const f of r.findings){
-     const item=el("div",undefined,"finding"), text=el("div");
-     text.append(el("strong",lang==="ru"?f.title_ru:f.title),el("small",f.location+" · "+f.code));
-     item.append(el("span",t(f.severity),"chip "+f.severity),text,el("span","×"+f.count,"finding-count"));
-     body.append(item);
-   }
-   if(!demo&&reportFiles.has(r)){
+   renderFindings(body,r);
+   if(!demo){
      const section=el("div",undefined,"cleanup-actions");
-     const blocked=r.status==="incomplete"||r.findings.some(f=>["SIGNATURE","VBA"].includes(f.code))||! /\.(docx|xlsx|pptx)$/i.test(r.name);
      if(r.format==="PDF"){
        section.append(el("small",t("pdfReadOnly")));
        if(redactEligible(r)){
          const rb=el("button",t("redactOpen"),"primary");rb.disabled=busy;rb.addEventListener("click",()=>openRedact(r));section.append(rb)
        }else section.append(el("small",t("redactBlocked")));
-     }
-     else if(blocked) section.append(el("small",t("cleanBlocked")));
-     else if(r.findings.some(f=>f.code==="AUTHOR")){
-       const btn=el("button",t("cleanCopy"),"primary");
-       btn.disabled=busy||!selectedGroups().length;btn.addEventListener("click",()=>cleanCopy(r));
-       section.append(btn,el("small",t("cleanDetail")));
-     }else if(r.findings.length){section.append(el("small",t("cleanManual")))}
-     const result=cleanupResults.get(r);
-     if(result){
-       const msg=result.error?t("downloadFailed")+" · "+result.error:t("cleanDone")+". "+t("removedFields")+": "+result.removed+". "+t("cleanCaution");
-       section.append(el("p",msg,result.error?"limits":"cleanup-result"));
-       if(!result.error){
-         const cmp=el("div",undefined,"comparison");
-         cmp.append(el("div",t("before")+": "+result.before),el("div",t("after")+": "+result.remaining),el("div",t("piiLabel")+": "+result.beforePII+" → "+result.remainingPII),el("div",t("copyStatus")+": "+t(result.status)));
-         section.append(cmp,el("small",t("originalReport")));
-         if(Number(result.remaining)>0)section.append(el("small",t("cleanManual")));
+     }else{
+       const reason=cleanupReason(r);
+       if(reason)section.append(el("small",t(reason)));
+       else{
+         const btn=el("button",t("cleanCopy"),"primary");
+         btn.disabled=busy||!selectedGroups().length;btn.addEventListener("click",()=>cleanCopy(r));section.append(btn,el("small",t("cleanDetail")));
+         if(!selectedGroups().length)section.append(el("small",t("chooseGroups")));
        }
      }
+     const result=cleanupResults.get(r);
+     if(result)renderComparison(section,result);
      if(section.childElementCount)body.prepend(section);
    }
    report.append(body);box.append(report);
  }
 }
 function incomplete(name,reason){return {name,format:"Unknown",status:"incomplete",findings:[],limitations:[reason],parts_inspected:0,sha256:null}}
+function boundedLength(response,max){
+ const raw=response.headers.get("Content-Length");
+ const n=Number(raw);
+ if(!raw||!/^\d+$/.test(raw)||!Number.isSafeInteger(n)||n<1||n>max)throw Error("reasonSession");
+ return n
+}
 async function run(files){
  if(busy)return;if(files.length<1||files.length>50){progress("invalid");return}
- busy=true;reports=[];reportFiles.clear();cleanupResults.clear();batchResult=null;demo=false;render();
+ busy=true;reports=[];reportFiles.clear();cleanupResults.clear();findingPages.clear();$("risk-filter").value="all";batchResult=null;demo=false;render();
+ let retainedBytes=0,retainedFindings=0;
  try{
   for(const [i,file] of Array.from(files).entries()){
    progress("scanning",(i+1)+"/"+files.length);
-   if(file.size===0||file.size>32*1024*1024){reports.push(incomplete(file.name,t("tooBig")));render();continue}
+   if(file.size===0||file.size>MAX_FILE_BYTES){reports.push(incomplete(file.name,"tooBig"));render();continue}
+   if(retainedBytes>=MAX_SESSION_REPORT_BYTES||retainedFindings>=MAX_SESSION_FINDINGS){reports.push(incomplete(file.name,"reasonSession"));render();continue}
    try{
     const response=await fetch("/api/inspect",{method:"POST",headers:{"X-CybShield-Token":token,"X-File-Name":encodeURIComponent(file.name),"Content-Type":"application/octet-stream"},body:file});
-    const result=await response.json();if(!response.ok)throw Error(result.error||t("failed"));
+    if(!response.ok)throw Error(t("failed"));
+    let length;try{length=boundedLength(response,Math.min(MAX_REPORT_BYTES,MAX_SESSION_REPORT_BYTES-retainedBytes))}
+    catch(error){await response.body?.cancel();throw error}
+    const buffer=await response.arrayBuffer();
+    if(buffer.byteLength!==length)throw Error(t("failed"));
+    const result=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(buffer));
+    if(!Array.isArray(result.findings)||result.findings.length>5000||!Array.isArray(result.limitations)
+       ||!["review","no_findings","incomplete"].includes(result.status)||typeof result.name!=="string"
+       ||result.findings.some(f=>!Number.isSafeInteger(f.count)||f.count<1||typeof f.code!=="string"))throw Error(t("failed"));
+    if(retainedFindings+result.findings.length>MAX_SESSION_FINDINGS)throw Error("reasonSession");
+    retainedBytes+=length;retainedFindings+=result.findings.length;
     reports.push(result);reportFiles.set(result,file);
-   }catch(error){reports.push(incomplete(file.name,error.message))}
+   }catch(error){reports.push(incomplete(file.name,String(error.message).slice(0,512)))}
    render();
   }
  }finally{busy=false;progress("complete",String(reports.length));render()}
 }
+function validComparison(meta,report,groups){
+ const integer=n=>Number.isSafeInteger(n)&&n>=0,sha=s=>typeof s==="string"&&/^[a-f0-9]{64}$/.test(s);
+ // Only retain/export the explicitly documented schema, not arbitrary fields
+ // from a malformed comparison response. JSON records have own string keys.
+ const exact=(value,keys)=>value!==null&&typeof value==="object"&&!Array.isArray(value)
+     &&Object.keys(value).length===keys.length&&keys.every(key=>Object.hasOwn(value,key));
+ const exactStrings=(actual,expected)=>Array.isArray(actual)&&actual.every(v=>typeof v==="string")
+     &&actual.length===expected.length&&new Set(actual).size===actual.length
+     &&actual.every(v=>expected.includes(v));
+ const keys=["schema","version","original_sha256","copy_sha256","original_status","copy_status","groups","removed",
+     "before","remaining","before_locations","remaining_locations","before_pii","remaining_pii","removed_fields","rules","verified"];
+ const checks=["selected_property_nodes","unchanged_other_part_payloads","copy_reinspection","copy_sha256"];
+ if(!exact(meta,keys)||meta.schema!=="cybshield-comparison-v1"||meta.version!==VERSION||meta.original_sha256!==report.sha256||!sha(meta.copy_sha256)
+    ||meta.original_status!==report.status||!["review","no_findings"].includes(meta.copy_status)
+    ||!exactStrings(meta.groups,groups)
+    ||!exactStrings(meta.verified,checks)
+    ||![meta.removed,meta.before,meta.remaining,meta.before_locations,meta.remaining_locations,meta.before_pii,meta.remaining_pii].every(integer)
+    ||meta.removed<1||meta.before!==countFindings(report)||meta.before_locations!==report.findings.length||meta.before_pii!==countFindings(report,true)
+    ||!Array.isArray(meta.removed_fields)||meta.removed_fields.length>Object.keys(fieldGroups).length
+    ||!Array.isArray(meta.rules)||meta.rules.length>100)return false;
+ const seenFields=new Set();
+ for(const f of meta.removed_fields){
+   if(!exact(f,["part","field","group","count"])||typeof f.field!=="string")return false;
+   const expectedPart=["Company","Manager","Template"].includes(f.field)?"docProps/app.xml":"docProps/core.xml";
+   if(!Object.hasOwn(fieldGroups,f.field)||f.group!==fieldGroups[f.field]||!groups.includes(f.group)||f.part!==expectedPart||!integer(f.count)||!f.count||seenFields.has(f.field))return false;
+   seenFields.add(f.field)
+ }
+ if(meta.removed_fields.reduce((a,f)=>a+f.count,0)!==meta.removed)return false;
+ const original=new Map();
+ for(const f of report.findings){
+   const item=original.get(f.code)||{before:0,locations:0,severity:f.severity,title:f.title,title_ru:f.title_ru};
+   item.before+=f.count;item.locations++;original.set(f.code,item);
+ }
+ let before=0,after=0,bl=0,al=0,bp=0,ap=0;const seen=new Set();
+ for(const row of meta.rules){
+   if(!exact(row,["code","severity","title","title_ru","before","after","before_locations","after_locations"])
+       ||typeof row.code!=="string")return false;
+   const item=original.get(row.code);
+   if(!item||seen.has(row.code)||row.severity!==item.severity||row.title!==item.title||row.title_ru!==item.title_ru
+       ||![row.before,row.after,row.before_locations,row.after_locations].every(integer)
+       ||row.before!==item.before||row.before_locations!==item.locations||row.after>row.before||row.after_locations>row.before_locations||row.after_locations>row.after
+       ||(row.code!=="AUTHOR"&&!row.code.startsWith("PII_")&&(row.before!==row.after||row.before_locations!==row.after_locations))
+       ||(row.code==="AUTHOR"&&row.before-row.after!==meta.removed))return false;
+   seen.add(row.code);before+=row.before;after+=row.after;bl+=row.before_locations;al+=row.after_locations;
+   if(row.code.startsWith("PII_")){bp+=row.before;ap+=row.after}
+ }
+ const autor=meta.rules.find(r=>r.code==="AUTHOR");
+ const status=meta.rules.some(r=>r.after>0&&["high","review"].includes(r.severity))?"review":"no_findings";
+ return !!autor&&seen.size===original.size&&before===meta.before&&after===meta.remaining&&bl===meta.before_locations&&al===meta.remaining_locations&&bp===meta.before_pii&&ap===meta.remaining_pii&&status===meta.copy_status;
+}
 async function getCleaned(report,groups){
  const file=reportFiles.get(report);
- const response=await fetch("/api/clean",{method:"POST",headers:{"X-CybShield-Token":token,"X-File-Name":encodeURIComponent(file.name),"X-CybShield-SHA256":report.sha256,"X-CybShield-Clean-Groups":groups.join(","),"Content-Type":"application/octet-stream"},body:file});
- if(!response.ok){const err=await response.json();throw Error(err.error||t("downloadFailed"))}
- if(response.headers.get("Content-Type")!=="application/octet-stream")throw Error(t("downloadFailed"));
- const result={removed:response.headers.get("X-CybShield-Removed"),remaining:response.headers.get("X-CybShield-Remaining"),remainingPII:response.headers.get("X-CybShield-Remaining-PII"),status:response.headers.get("X-CybShield-Status"),sha256:response.headers.get("X-CybShield-Cleaned-SHA256"),before:countFindings(report),beforePII:countFindings(report,true),originalSha256:report.sha256,groups:[...groups]};
- if(![result.removed,result.remaining,result.remainingPII].every(x=>/^\d+$/.test(x))||Number(result.removed)<1||!["review","no_findings"].includes(result.status)||!/^[a-f0-9]{64}$/.test(result.sha256))throw Error(t("downloadFailed"));
- const bytes=new Uint8Array(await response.arrayBuffer());
- if(bytes.length>32*1024*1024)throw Error(t("tooBig"));
+ const response=await fetch("/api/clean",{method:"POST",headers:{"X-CybShield-Token":token,"X-File-Name":encodeURIComponent(file.name),"X-CybShield-SHA256":report.sha256,"X-CybShield-Clean-Groups":groups.join(","),"X-CybShield-Result":"comparison-v1","Content-Type":"application/octet-stream"},body:file});
+ if(!response.ok){let err;try{boundedLength(response,16*1024);err=(await response.json()).error}catch{await response.body?.cancel().catch(()=>{})}throw Error(err||t("downloadFailed"))}
+ if(response.headers.get("Content-Type")!=="application/x-cybshield-comparison")throw Error(t("invalidComparison"));
+ let length;try{length=boundedLength(response,MAX_FILE_BYTES+MAX_COMPARISON+4)}catch(error){await response.body?.cancel();throw Error(t("invalidComparison"))}
+ const buffer=await response.arrayBuffer();
+ if(buffer.byteLength!==length||length<5)throw Error(t("invalidComparison"));
+ const metaLength=new DataView(buffer).getUint32(0,false);
+ if(metaLength<1||metaLength>MAX_COMPARISON||metaLength+4>=length||length-metaLength-4>MAX_FILE_BYTES)throw Error(t("invalidComparison"));
+ const meta=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(new Uint8Array(buffer,4,metaLength)));
+ if(!validComparison(meta,report,groups)||response.headers.get("X-CybShield-Cleaned-SHA256")!==meta.copy_sha256
+    ||response.headers.get("X-CybShield-Removed")!==String(meta.removed)||response.headers.get("X-CybShield-Remaining")!==String(meta.remaining)
+    ||response.headers.get("X-CybShield-Status")!==meta.copy_status||response.headers.get("X-CybShield-Remaining-Locations")!==String(meta.remaining_locations)||response.headers.get("X-CybShield-Remaining-PII")!==String(meta.remaining_pii))throw Error(t("invalidComparison"));
+ const bytes=new Uint8Array(buffer,metaLength+4);
  const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),x=>x.toString(16).padStart(2,"0")).join("");
- if(digest!==result.sha256)throw Error("Cleaned file digest does not match verified copy.");
- return {bytes,result}
+ if(digest!==meta.copy_sha256)throw Error(t("invalidComparison"));
+ return {bytes,result:{...meta,sha256:meta.copy_sha256,status:meta.copy_status,beforePII:meta.before_pii,remainingPII:meta.remaining_pii,originalSha256:meta.original_sha256}}
 }
 function safeCopyName(report,prefix=""){
  const ext=report.name.match(/\.(docx|xlsx|pptx)$/i)[0].toLowerCase();
- const stem=report.name.slice(0,-ext.length).replace(/[\\/:*?"<>|\x00-\x1f\u202a-\u202e\u2066-\u2069]/g,"_").replace(/^[. ]+|[. ]+$/g,"").slice(0,120)||"document";
+ const trimmed=report.name.slice(0,-ext.length).replace(/[\\/:*?"<>|\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g,"_").replace(/^[. ]+|[. ]+$/g,"").normalize("NFC");
+ const stem=new TextDecoder().decode(new TextEncoder().encode(Array.from(trimmed).slice(0,120).join(""))).replace(/[. ]+$/g,"")||"document";
  return prefix+stem+"_cleaned"+ext
 }
 async function cleanCopy(report){
@@ -125,16 +324,30 @@ async function cleanCopy(report){
  busy=true;cleanupResults.delete(report);progress("cleaning");render();
  try{
    const {bytes,result}=await getCleaned(report,groups);
-   downloadBlob(safeCopyName(report),new Blob([bytes],{type:"application/octet-stream"}));
-   cleanupResults.set(report,result);progress("cleanDone");
- }catch(error){cleanupResults.set(report,{error:error.message});progress("downloadFailed")}
+   const copy=safeCopyName(report);
+   downloadBlob(copy,new Blob([bytes],{type:"application/octet-stream"}));
+   cleanupResults.set(report,{...result,copy,delivery:"download"});progress("verifiedDownload");
+ }catch(error){cleanupResults.set(report,{error:String(error.message).slice(0,512)});progress("downloadFailed")}
  finally{busy=false;render()}
 }
 // Store-only ZIP: Office packages are already compressed. Bounded names and
 // numbered entries prevent duplicate paths; archive data never leaves this tab.
 const crcTable=Uint32Array.from({length:256},(_,i)=>{let c=i;for(let j=0;j<8;j++)c=c&1?0xedb88320^(c>>>1):c>>>1;return c>>>0});
 function crc32(data){let c=0xffffffff;for(const b of data)c=crcTable[(c^b)&255]^(c>>>8);return (c^0xffffffff)>>>0}
+const MANIFEST_NAME="cybshield-comparison.json";
+function zipSize(entries){
+ const encoder=new TextEncoder(),names=new Set();let size=22;
+ if(entries.length<1||entries.length>51)throw Error(t("reasonSize"));
+ for(const entry of entries){
+   const name=encoder.encode(entry.name),key=entry.name.normalize("NFC").toLowerCase(),length=entry.bytes?.byteLength??entry.length;
+   if(!name.length||name.length>512||/[\/\\:*?"<>|\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/.test(entry.name)||/^\.|[. ]$/.test(entry.name)||names.has(key)||!Number.isSafeInteger(length)||length<0||length>MAX_FILE_BYTES)throw Error(t("invalidComparison"));
+   names.add(key);size+=length+76+2*name.length;
+ }
+ return size
+}
 function zipStore(entries){
+ const expectedSize=zipSize(entries);
+ if(expectedSize>maxBatch)throw Error(t("reasonSize"));
  const encoder=new TextEncoder(), chunks=[],central=[];let offset=0,centralSize=0;
  for(const entry of entries){
    const name=encoder.encode(entry.name),bytes=entry.bytes,crc=crc32(bytes);
@@ -147,32 +360,47 @@ function zipStore(entries){
    chunks.push(head,bytes);central.push(dir);offset+=head.length+bytes.length;centralSize+=dir.length;
  }
  const end=new Uint8Array(22),v=new DataView(end.buffer);v.setUint32(0,0x06054b50,true);v.setUint16(8,entries.length,true);v.setUint16(10,entries.length,true);v.setUint32(12,centralSize,true);v.setUint32(16,offset,true);
- return new Blob([...chunks,...central,end],{type:"application/zip"})
+ const blob=new Blob([...chunks,...central,end],{type:"application/zip"});
+ if(blob.size!==expectedSize)throw Error(t("invalidComparison"));
+ return blob
 }
 async function cleanBatch(){
  if(busy||demo)return;const candidates=reports.filter(eligible), groups=selectedGroups();
  if(!candidates.length||!groups.length)return;
- if(candidates.reduce((a,r)=>a+reportFiles.get(r).size,0)>maxBatch){batchResult={error:t("batchTooBig")};render();return}
+ if(candidates.reduce((a,r)=>a+reportFiles.get(r).size,0)>maxBatch){batchResult={error:t("batchTooBig"),files:[]};render();return}
  busy=true;batchResult=null;render();
- const entries=[],manifest=[];let total=0;
+ const entries=[],manifest=[],prepared=new Map(),failures=new Map();
  try{
   for(const [index,r] of reports.entries()){
-   if(!eligible(r)){manifest.push({name:r.name,status:"skipped",reason:"Not eligible for Office metadata cleanup"});continue}
+   const reason=cleanupReason(r);
+   if(reason){manifest.push({index:index+1,name:r.name,status:"skipped",reason});continue}
    progress("cleaning",(index+1)+"/"+reports.length);
    try{
     const {bytes,result}=await getCleaned(r,groups);
-    if(total+bytes.length>maxBatch-1024*1024)throw Error("Output batch limit reached.");
-    const name=safeCopyName(r,String(index+1).padStart(3,"0")+"_");
-    total+=bytes.length;entries.push({name,bytes});cleanupResults.set(r,result);manifest.push({name:r.name,copy:name,...result});
-   }catch(error){cleanupResults.set(r,{error:error.message});manifest.push({name:r.name,status:"skipped",reason:error.message})}
-   render();
+    const name=safeCopyName(r,String(index+1).padStart(3,"0")+"_"),entry={name,bytes};
+    // Reserve the entire bounded manifest plus exact ZIP headers/filename bytes.
+    if(zipSize([...entries,entry,{name:MANIFEST_NAME,length:MAX_MANIFEST}])>maxBatch)throw Error("reasonSize");
+    const delivered={...result,copy:name,delivery:"packaged"};
+    entries.push(entry);prepared.set(r,delivered);manifest.push({index:index+1,name:r.name,...delivered,status:"packaged",copyStatus:delivered.copy_status});
+   }catch(error){
+    const reason=String(error.message).slice(0,512);failures.set(r,{error:reason});manifest.push({index:index+1,name:r.name,status:"skipped",reason})
+   }
   }
-  if(!entries.length){batchResult={error:t("batchNoOutput")};return}
+  for(const [r,error] of failures)cleanupResults.set(r,error);
+  if(!entries.length){batchResult={error:t("reasonNoOutput"),files:manifest};progress("downloadFailed");return}
   const success=entries.length;
-  entries.push({name:"cybshield-comparison.json",bytes:new TextEncoder().encode(JSON.stringify({version:"1.0.0-rc.3",warning:"Contains filenames and hashes; not a guarantee of safe disclosure.",files:manifest},null,2))});
-  downloadBlob("cybshield-cleaned.zip",zipStore(entries));
-  batchResult={success,skipped:reports.length-success};progress("batchDone");
- }catch(error){batchResult={error:error.message};progress("downloadFailed")}
+  const manifestBytes=new TextEncoder().encode(JSON.stringify({version:VERSION,schema:"cybshield-comparison-v1",warning:"Contains filenames and hashes; not a guarantee of safe disclosure.",files:manifest}));
+  if(manifestBytes.byteLength>MAX_MANIFEST)throw Error("reasonSize");
+  const archive=zipStore([...entries,{name:MANIFEST_NAME,bytes:manifestBytes}]);
+  downloadBlob("cybshield-cleaned.zip",archive);
+  for(const [r,result] of prepared)cleanupResults.set(r,result);
+  batchResult={success,skipped:reports.length-success,bytes:archive.size,files:manifest};progress("batchDone");
+ }catch(error){
+  const reason=String(error.message).slice(0,512);
+  for(const r of prepared.keys())cleanupResults.set(r,{error:reason});
+  batchResult={error:reasonText(reason),files:manifest.map(file=>file.status==="packaged"?{index:file.index,name:file.name,status:"skipped",reason}:file)};
+  progress("downloadFailed")
+ }
  finally{busy=false;render()}
 }
 function editorHeader(extra={}){
@@ -277,8 +505,8 @@ $("drop").addEventListener("dragover",e=>{e.preventDefault();if(!busy)$("drop").
 $("drop").addEventListener("dragleave",()=>$("drop").classList.remove("drag"));
 $("drop").addEventListener("drop",e=>{e.preventDefault();$("drop").classList.remove("drag");run(e.dataTransfer.files)});
 $("files").addEventListener("change",e=>{run(Array.from(e.target.files));e.target.value=""});
-$("demo").addEventListener("click",()=>{if(!busy){reportFiles.clear();cleanupResults.clear();batchResult=null;reports=synthetic();demo=true;progress("demoLabel");render()}});
-$("clear").addEventListener("click",()=>{reports=[];reportFiles.clear();cleanupResults.clear();batchResult=null;demo=false;progress("waiting");render()});
+$("demo").addEventListener("click",()=>{if(!busy){reportFiles.clear();cleanupResults.clear();findingPages.clear();$("risk-filter").value="all";batchResult=null;reports=synthetic();demo=true;progress("demoLabel");render()}});
+$("clear").addEventListener("click",()=>{reports=[];reportFiles.clear();cleanupResults.clear();findingPages.clear();$("risk-filter").value="all";batchResult=null;demo=false;progress("waiting");render()});
 if(typeof openRedact==="function"){
  const c=$("redact-canvas");
  $("redact-dialog").addEventListener("cancel",e=>{e.preventDefault();closeRedact()});
@@ -296,7 +524,25 @@ if(typeof openRedact==="function"){
 }
 $("batch-clean").addEventListener("click",()=>{if(!demo)cleanBatch()});
 document.querySelectorAll(".clean-group").forEach(n=>n.addEventListener("change",render));
+$("risk-filter").addEventListener("change",render);$("risk-order").addEventListener("change",render);
 $("lang").addEventListener("click",()=>{lang=lang==="en"?"ru":"en";try{localStorage.setItem("cybshield-lang",lang)}catch{};translate()});
-$("export").addEventListener("click",()=>download(demo?"cybshield-DEMO.json":"cybshield-report.json",JSON.stringify({demo,version:"1.0.0-rc.3",reports},null,2),"application/json"));
-$("csv").addEventListener("click",()=>{const rows=[["demo","file","status","code","severity","location","count","description","limitations"]];for(const r of reports){for(const f of r.findings.length?r.findings:[{}])rows.push([demo,r.name,r.status,f.code,f.severity,f.location,f.count,f.title,r.limitations.join("; ")])}download(demo?"cybshield-DEMO.csv":"cybshield-report.csv","\ufeff"+rows.map(row=>row.map(csvCell).join(",")).join("\r\n"),"text/csv")});
+function exportedComparisons(){
+ return reports.flatMap((r,index)=>{const result=cleanupResults.get(r);return result&&!result.error?[{index:index+1,name:r.name,...result}]:[]})
+}
+$("export").addEventListener("click",()=>download(demo?"cybshield-DEMO.json":"cybshield-report.json",JSON.stringify({
+ demo,version:VERSION,warning:"Report contains document names, part locations and hashes; it is not a guarantee of safe disclosure.",
+ reports,comparisons:exportedComparisons(),batch:batchResult
+},null,2),"application/json"));
+$("csv").addEventListener("click",()=>{
+ const rows=[["demo","file","status","code","severity","location","count","description","limitations","scope","before_occurrences","after_occurrences","copy","field_count"]];
+ for(const r of reports){
+   for(const f of r.findings.length?r.findings:[{}])rows.push([demo,r.name,r.status,f.code,f.severity,f.location,f.count,lang==="ru"?f.title_ru:f.title,r.limitations.map(reasonText).join("; "),"original","","","",""]);
+   const c=cleanupResults.get(r);
+   if(c&&!c.error){
+     for(const rule of c.rules)rows.push([demo,r.name,c.copy_status,rule.code,rule.severity,"","",lang==="ru"?rule.title_ru:rule.title,"","comparison",rule.before,rule.after,c.copy,""]);
+     for(const field of c.removed_fields)rows.push([demo,r.name,c.copy_status,field.field,"",field.part,"","Removed standard property (value omitted)","","removed_property","","",c.copy,field.count]);
+   }
+ }
+ download(demo?"cybshield-DEMO.csv":"cybshield-report.csv","\ufeff"+rows.map(row=>row.map(csvCell).join(",")).join("\r\n"),"text/csv")
+});
 translate();

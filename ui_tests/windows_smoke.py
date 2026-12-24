@@ -36,7 +36,7 @@ try:
                 raise
             time.sleep(0.5)
     assert "<title>CybShield" in html
-    assert "1.0 RC3" in html
+    assert "1.0 RC4" in html
     assert "__TOKEN__" not in html
     for route in ["/style.css", "/app.js"]:
         with urlopen(base + route, timeout=5) as response:
@@ -50,7 +50,7 @@ try:
     request = Request(base + "/api/inspect", data=sample.getvalue(), headers={"X-CybShield-Token": token, "X-File-Name": "synthetic.xlsx"}, method="POST")
     with urlopen(request, timeout=5) as response:
         result = json.load(response)
-    assert result["version"] == "1.0.0-rc.3"
+    assert result["version"] == "1.0.0-rc.4"
     assert any(f["code"] == "HIDDEN_SHEET" for f in result["findings"])
     assert "DEMO_PRIVATE" not in json.dumps(result)
     req = Request(base + "/api/clean", data=sample.getvalue(), headers={
@@ -65,6 +65,22 @@ try:
     with zipfile.ZipFile(io.BytesIO(cleaned)) as z, zipfile.ZipFile(sample) as original:
         assert b"DEMO_AUTHOR" not in z.read("docProps/core.xml")
         assert z.read("xl/workbook.xml") == original.read("xl/workbook.xml")
+    import struct
+    comparison_request=Request(base + "/api/clean", data=sample.getvalue(), headers={
+        "X-CybShield-Token": token, "X-File-Name": "synthetic.xlsx",
+        "X-CybShield-SHA256": hashlib.sha256(sample.getvalue()).hexdigest(),
+        "X-CybShield-Clean-Groups": "identity", "X-CybShield-Result":"comparison-v1"
+    },method="POST")
+    with urlopen(comparison_request,timeout=30) as resp:
+        assert resp.headers["Content-Type"]=="application/x-cybshield-comparison"
+        framed=resp.read()
+    size=struct.unpack_from("!I",framed)[0]
+    assert 0<size<=65536
+    comparison=json.loads(framed[4:4+size]);payload=framed[4+size:]
+    assert comparison["copy_sha256"]==hashlib.sha256(payload).hexdigest()
+    assert comparison["removed_fields"][0]["field"]=="creator"
+    assert comparison["remaining"]==1 and comparison["copy_status"]=="review"
+    assert "DEMO_AUTHOR" not in json.dumps(comparison)
     pdf=synthetic_pdf()
     req=Request(base + "/api/inspect", data=pdf, headers={
         "X-CybShield-Token": token, "X-File-Name": "synthetic.pdf"

@@ -10,7 +10,7 @@
 <body>
   <header class="app-bar">
     <div class="app-bar-inner">
-      <div class="brand"><b>CybShield</b><span>1.0 RC3</span></div>
+      <div class="brand"><b>CybShield</b><span>1.0 RC4</span></div>
       <div class="header-right">
         <span class="local"><i aria-hidden="true"></i><span data-key="offline">Local only</span></span>
         <button id="lang" class="secondary">RU</button>
@@ -75,9 +75,26 @@
         </fieldset>
         <small id="batch-count"></small>
         <p id="batch-result" role="status" aria-live="polite"></p>
+        <div id="batch-details"></div>
       </section>
 
+      <div class="result-filters" id="result-filters" hidden>
+        <label><span data-key="filterLabel">Show results</span><select id="risk-filter">
+          <option value="all" data-key="allResults">All files</option>
+          <option value="incomplete" data-key="onlyIncomplete">Incomplete checks</option>
+          <option value="high" data-key="onlyHigh">High-priority findings</option>
+          <option value="review" data-key="onlyReview">Other review findings</option>
+          <option value="no_findings" data-key="onlyNone">No flagged findings</option>
+        </select></label>
+        <label><span data-key="orderLabel">Order</span><select id="risk-order">
+          <option value="risk" data-key="orderRisk">Review priority first</option>
+          <option value="input" data-key="orderInput">Original file order</option>
+        </select></label>
+        <span id="shown-count" role="status" aria-live="polite"></span>
+      </div>
+      <p id="filter-note" class="result-note" data-key="filterNote" hidden>Filters change the display only. Exports and batch cleanup use all files.</p>
       <div id="empty" class="empty"><p data-key="empty">Add documents or try the synthetic demo.</p></div>
+      <div id="filtered-empty" class="empty" hidden><p data-key="filteredEmpty">No files match this filter.</p></div>
       <div id="results"></div>
     </section>
     <section class="warning">

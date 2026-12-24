@@ -33,7 +33,7 @@ from pii_patterns import count_units, MAX_TEXT_CHARS
 from pdf_redact import run_redaction, RedactError
 from worker_limits import apply_memory_cap, call_worker, send_result, WorkerError
 
-VERSION = "1.0.0-rc.3"
+VERSION = "1.0.0-rc.4"
 WEB = Path(__file__).parent / "web"
 MAX_FILE = 32 * 1024 * 1024
 MAX_EXPANDED = 128 * 1024 * 1024
@@ -44,6 +44,7 @@ OFFICE_MEMORY = 1024 * 1024 * 1024
 OFFICE_INSPECT_TIMEOUT = 30
 OFFICE_CLEAN_TIMEOUT = 90
 UPLOAD_TIMEOUT = 20
+MAX_COMPARISON = 64 * 1024
 TOKEN = secrets.token_urlsafe(32)
 BOOL_TRUE = {"1", "true", "on"}
 BOOL_FALSE = {"0", "false", "off"}
@@ -561,7 +562,7 @@ CLEAN_GROUPS = {
 }
 
 
-def cleaned_properties(blob, part, groups=None):
+def cleaned_properties(blob, part, groups=None, *, removed_fields=None):
     """Preserve qualified names/prefixes and only remove the allowlisted nodes."""
     ns, tag, allowed = AUTO_FIELDS[part]
     if groups is not None:
@@ -584,6 +585,8 @@ def cleaned_properties(blob, part, groups=None):
             continue  # unknown/nonstandard structure
         if not "".join(c.data for c in node.childNodes).strip():
             continue
+        if removed_fields is not None:
+            removed_fields[(part, node.localName)] += 1
         root.removeChild(node)
         node.unlink()
         removed += 1
@@ -592,7 +595,50 @@ def cleaned_properties(blob, part, groups=None):
     return doc.toxml(encoding="UTF-8"), removed
 
 
-def clean_metadata(data, name, groups=None):
+def property_node_counts(blob, part):
+    # Independently count allowlisted direct property nodes, not their values.
+    ns, tag, allowed = AUTO_FIELDS[part]
+    root = xml(blob)
+    if root.tag != f"{{{ns}}}{tag}":
+        return Counter()
+    qnames = {f"{{{namespace}}}{field}":field for namespace, field in allowed}
+    return Counter(qnames[node.tag] for node in root if node.tag in qnames)
+
+
+def comparison_summary(before, after, groups, removed_fields):
+    # Fixed-rule counts and standard property identifiers only; never values.
+    def aggregates(report):
+        occurrences, locations = Counter(), Counter()
+        for finding in report["findings"]:
+            code = finding["code"]
+            occurrences[code] += finding["count"]
+            locations[code] += 1
+        return occurrences,locations
+    old, old_locations = aggregates(before)
+    new, new_locations = aggregates(after)
+    rules = []
+    for code in sorted(old.keys() | new.keys(),key=lambda code:({"high":0,"review":1,"info":2}[RULES[code][0]],code)):
+        severity,title,title_ru = RULES[code]
+        rules.append({"code":code,"severity":severity,"title":title,"title_ru":title_ru,
+                      "before":old[code],"after":new[code],
+                      "before_locations":old_locations[code],"after_locations":new_locations[code]})
+    fields=[]
+    for (part,field),count in sorted(removed_fields.items()):
+        group=next(group for group, names in CLEAN_GROUPS.items() if field in names)
+        fields.append({"part":part,"field":field,"group":group,"count":count})
+    return {"schema":"cybshield-comparison-v1","version":VERSION,
+            "original_sha256":before["sha256"],"copy_sha256":after["sha256"],
+            "original_status":before["status"],"copy_status":after["status"],
+            "groups":sorted(groups),"removed":sum(removed_fields.values()),
+            "before":sum(old.values()),"remaining":sum(new.values()),
+            "before_locations":sum(old_locations.values()),"remaining_locations":sum(new_locations.values()),
+            "before_pii":sum(n for code,n in old.items() if code.startswith("PII_")),
+            "remaining_pii":sum(n for code,n in new.items() if code.startswith("PII_")),
+            "removed_fields":fields,"rules":rules,
+            "verified":["selected_property_nodes","unchanged_other_part_payloads","copy_reinspection","copy_sha256"]}
+
+
+def clean_metadata(data, name, groups=None, *, comparison=None):
     """Return a new Office package and verified reduction in metadata findings.
 
     All unmodified parts are stored byte-for-byte; no relationship is followed.
@@ -614,6 +660,7 @@ def clean_metadata(data, name, groups=None):
     if not any(f["code"] == "AUTHOR" for f in before["findings"]):
         raise ScanError("No supported descriptive properties to remove.")
     edits = {}
+    removed_fields = Counter()
     removed = 0
     try:
         with checked_archive(data, verify_payload=False) as archive:
@@ -633,8 +680,16 @@ def clean_metadata(data, name, groups=None):
                             if "digital-signature" in v or "vbaproject" in v or "macroenabled" in v:
                                 raise ScanError("Signed or macro-enabled documents are not modified.")
                 if n in AUTO_FIELDS:
-                    value, count = cleaned_properties(archive.read(part), n, groups)
+                    original_properties = archive.read(part)
+                    value, count = cleaned_properties(original_properties, n, groups, removed_fields=removed_fields)
                     if count:
+                        expected = Counter({field:amount for (location,field),amount in removed_fields.items() if location == n})
+                        old_nodes = property_node_counts(original_properties,n)
+                        new_nodes = property_node_counts(value,n)
+                        actual = Counter({field:old_nodes[field]-new_nodes[field] for field in old_nodes.keys()|new_nodes.keys()
+                                          if old_nodes[field]!=new_nodes[field]})
+                        if actual != expected or sum(actual.values()) != count:
+                            raise ScanError("Expected standard property reduction could not be verified.")
                         edits[n] = value
                         removed += count
             if not removed:
@@ -672,6 +727,11 @@ def clean_metadata(data, name, groups=None):
     if (sum(v for k, v in old.items() if k[0] == "AUTHOR")
             - sum(v for k, v in new.items() if k[0] == "AUTHOR")) != removed:
         raise ScanError("Expected metadata reduction could not be verified.")
+    if comparison is not None:
+        summary=comparison_summary(before,after,groups,removed_fields)
+        if summary["removed"]!=removed or len(json.dumps(summary,ensure_ascii=False).encode("utf-8"))>MAX_COMPARISON:
+            raise ScanError("Comparison report exceeds safe limits.")
+        comparison.update(summary)
     return result, removed, after
 
 
@@ -694,11 +754,12 @@ def _office_worker(data, name, mode, groups, pipe):
                 send_result(pipe, {"report":report})
             else:
                 try:
-                    content, removed, report = clean_metadata(data, name, groups)
+                    comparison={}
+                    content, removed, report = clean_metadata(data, name, groups, comparison=comparison)
                 except ScanError as exc:
                     send_result(pipe, {"error":str(exc)})
                     return
-                send_result(pipe, {"removed":removed, "report":report}, content)
+                send_result(pipe, {"removed":removed, "report":report, "comparison":comparison}, content)
     except (OSError, WorkerError, MemoryError):
         pass
     except Exception:
@@ -726,7 +787,7 @@ def inspect_document(data, name):
         return incomplete_document(data,name,"Office inspection worker could not complete within limits.")
 
 
-def clean_document(data, name, groups=None):
+def clean_document(data, name, groups=None, *, include_comparison=False):
     """Public cleanup boundary; all rewriting and verification occur in worker."""
     if Path(file_name(name)).suffix.lower() not in {".docx",".xlsx",".pptx"}:
         raise ScanError("Cleanup is available only for DOCX, XLSX or PPTX; PDF is read-only.")
@@ -740,6 +801,13 @@ def clean_document(data, name, groups=None):
             raise ScanError(meta["error"])
         if not payload or meta["report"]["sha256"] != hashlib.sha256(payload).hexdigest():
             raise WorkerError("Output digest verification failed.")
+        if include_comparison:
+            comparison=meta["comparison"]
+            if (comparison["original_sha256"]!=hashlib.sha256(data).hexdigest()
+                    or comparison["copy_sha256"]!=meta["report"]["sha256"]
+                    or comparison["removed"]!=meta["removed"]):
+                raise WorkerError("Comparison verification failed.")
+            return payload,meta["removed"],meta["report"],comparison
         return payload,meta["removed"],meta["report"]
     except (WorkerError, KeyError) as exc:
         raise ScanError("Office cleanup worker could not complete within limits; no copy produced.") from exc
@@ -896,10 +964,21 @@ class App(BaseHTTPRequestHandler):
             try:
                 selected = self.headers.get("X-CybShield-Clean-Groups")
                 groups = set(selected.split(",")) if selected is not None else None
-                cleaned, removed, after = clean_document(data, name, groups)
+                mode = self.headers.get("X-CybShield-Result", "")
+                if mode not in {"", "comparison-v1"}:
+                    raise ScanError("Unsupported cleanup result format.")
+                cleaned, removed, after, comparison = clean_document(data, name, groups, include_comparison=True)
+                if mode:
+                    meta=json.dumps(comparison,ensure_ascii=False,separators=(",",":")).encode("utf-8")
+                    if not 0<len(meta)<=MAX_COMPARISON:
+                        raise ScanError("Comparison report exceeds safe limits.")
+                    content=struct.pack("!I",len(meta))+meta+cleaned
+                    mime="application/x-cybshield-comparison"
+                else:
+                    content,mime=cleaned,"application/octet-stream"
             except ScanError as exc:
                 return self.json(422, {"error": str(exc)})
-            return self.output(200, cleaned, "application/octet-stream", {
+            return self.output(200, content, mime, {
                 "X-CybShield-Removed": removed,
                 "X-CybShield-Remaining": sum(f["count"] for f in after["findings"]),
                 "X-CybShield-Remaining-Locations": len(after["findings"]),

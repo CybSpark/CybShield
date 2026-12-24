@@ -2,7 +2,7 @@
 
 # CybShield
 
-Local document inspection, selective Office cleanup and manual raster PDF redaction. **1.0 release candidate 3 (RC3).**
+Local document inspection, selective Office cleanup and manual raster PDF redaction. **1.0 release candidate 4 (RC4).**
 
 [English](README.md) · [Русский](README.ru.md)
 
@@ -24,18 +24,18 @@ The executable is **unsigned** and may trigger Windows SmartScreen. Verify its S
 
 ## Interface
 
-The source and synthetic [HTML demo](demo.html) use a light, task-focused document workbench. Its visual guidelines are documented in [DESIGN.md](DESIGN.md). RC3 retains the RC2 workbench and strengthens archive validation, PDF revision checks and the bounded worker processes used by the standalone build.
+The source and synthetic [HTML demo](demo.html) use a light, task-focused document workbench. Its visual guidelines are documented in [DESIGN.md](DESIGN.md). RC4 retains RC3's bounded archive and PDF workers and improves document review: priority sorting, explicit incomplete/unsupported reasons, paginated findings, and verified Office copy comparisons.
 
 ## Quick start
 
-Requirements: Python 3.11+ and a browser. PDF support uses [pypdf](https://pypi.org/project/pypdf/7.4.2/) 7.4.2 (BSD-3-Clause, see [third-party notice](THIRD_PARTY_NOTICES.txt)). Manual editing uses [pypdfium2](https://pypi.org/project/pypdfium2/5.16.0/) 5.16.0 and Pillow 13.0.0. Install the pinned dependencies once; inspection itself is offline. The standalone EXE bundles all runtime dependencies; exact wheel licenses are bundled and provided with its release.
+Requirements: Python 3.11+ and a browser. PDF support uses [pypdf](https://pypi.org/project/pypdf/7.4.2/) 7.4.2 (BSD-3-Clause, see [third-party notice](THIRD_PARTY_NOTICES.txt)). Manual editing uses [pypdfium2](https://pypi.org/project/pypdfium2/5.16.0/) 5.16.0 and Pillow 13.0.0. Install the pinned dependencies once; inspection itself is offline. The standalone EXE bundles all runtime dependencies; original discovered wheel/runtime license notices and build evidence are bundled with each new Windows release. The evidence is not a complete runtime SBOM or a hash-locked resolver.
 
 ```bash
 python -m pip install -r requirements.txt
 python cybshield.py serve
 ```
 
-Open **http://localhost:8791**. Choose multiple documents or drag them onto the panel. Try the clearly labeled synthetic demo before inspecting your own files. Review each finding and download a JSON/CSV report if needed. The workbench keeps results only in the open browser tab.
+Open **http://localhost:8791**. Choose multiple documents or drag them onto the panel. Try the clearly labeled synthetic demo before inspecting your own files. Review findings by priority (incomplete checks first, then high-priority findings, other review items and no flagged findings). Filter the view or restore original file order; the filter does not change exports or the batch cleanup scope. Findings are displayed in pages of 50 per document. The workbench keeps results only in the open browser tab, bounded to 16 MiB of retained report responses and 20,000 retained finding locations per session; a report that exceeds those limits is explicitly incomplete and should be inspected separately.
 
 For the command line:
 
@@ -52,7 +52,7 @@ The inspector matches limited patterns in supported Office text parts (paragraph
 
 ## Clean metadata and download
 
-After inspection, a supported unsigned DOCX, XLSX or PPTX with standard descriptive properties has a **Clean metadata & download** button. Select identity, descriptive, organization/template and/or printing property groups in the cleanup panel. The browser verifies the downloaded copy against its rescanned SHA-256. The comparison shows original/copy finding totals and remaining PII-pattern candidates; the list below remains the original inspection. **Clean supported files to ZIP** processes eligible files sequentially, into one 128 MiB bounded archive with uniquely numbered copies and a JSON comparison manifest including skipped files and reasons. The manifest includes filenames and SHA-256; review before sharing. It creates a separate `*_cleaned.docx/xlsx/pptx` copy in memory and downloads it; the original is never changed. The new package is verified part-by-part and rescanned before returning it. The interface displays how many properties were removed and how many individual findings remain.
+After inspection, a supported unsigned DOCX, XLSX or PPTX with standard descriptive properties has a **Clean metadata & download** button. Select identity, descriptive, organization/template and/or printing property groups in the cleanup panel. The browser verifies the downloaded copy against its rescanned SHA-256. The comparison separates the names and counts of standard property nodes actually removed (no values) from occurrences and finding locations before and after the verified copy, grouped by rule. It reports remaining PII-pattern candidates, unchanged non-edited package-part payloads, the rescanned copy's status, and both SHA-256 digests. The findings list below remains the original inspection. JSON includes the original reports and successfully prepared copy comparisons; CSV includes separate original, comparison and removed-property rows. Reports may contain identifying filenames, package locations and hashes. **Clean supported files to ZIP** processes eligible files sequentially, into one store-only ZIP bounded to 128 MiB including headers and manifest (max 4 MiB), with uniquely numbered copies and a JSON comparison manifest including skipped files and reasons. The eligible input total is limited to 128 MiB; the output may be smaller to reserve manifest space. The batch operates on all eligible files, even when filtered out of the display. Successful copies are marked packaged only after the archive is constructed and download is initiated; files skipped or unsuccessful are explicitly reported. The manifest includes filenames and SHA-256; review before sharing. It creates a separate `*_cleaned.docx/xlsx/pptx` copy in memory and downloads it; the original is never changed. The new package is verified part-by-part and rescanned before returning it. The browser verifies the comparison structure and counts against its original scan and verifies the returned bytes' SHA-256. A verified copy means these specific checks passed, not that it is anonymous, free of private data, or safe to send. A download is initiated in the browser; saving the file is controlled by the browser.
 
 - Removes selected standard author, last editor, title, subject, description, keywords, last printed, Company, Manager and Template properties. The entire Office document body and other package parts are preserved byte-for-byte; fields that reference document properties may display different values when recalculated.
 - **Does not** automatically remove comments, tracked changes, hidden sheets/rows/columns/text/slides, notes, custom properties, embedded content, links or macros. Review those manually. Other metadata can remain.
@@ -109,9 +109,10 @@ Limits: 1–20 pages, 5 million pixels per page, 40 million total pixels, up to 
 ```bash
 python -m unittest discover -s tests -v
 node --check web/app.js
+node tests/test_comparison_js.js
 ```
 
-Automated tests additionally check all ZIP entries, malformed compression, canonical names, both PDF xref revision forms, hybrid ambiguity, parser warnings, worker timeouts, and batch continuation. Tests cover hidden flags, changes, cache, relationship privacy, corrupt/unsupported input, DTD refusal (UTF-8/16), resource limits, non-modification, CSV and local API authorization. The scanner was additionally exercised on synthetic but real DOCX/XLSX/PPTX generated with python-docx, openpyxl and python-pptx (not runtime dependencies). CI includes a Playwright browser test for the demo, language switch, synthetic Office/PDF uploads, verified Office copy download, report export, and mobile layout. PDF tests cover fixed-label indicators, absence of private sentinel values, unchanged source, read-only cleanup refusal, encrypted and malformed inputs, and timeout/structure limits. Cleanup tests cover unchanged package parts, residual findings, unsupported/signature/macro refusal and digest-bound API authorization. Raster redaction tests independently compare source preview and exact output pixels, test output structure without text or original objects, validate coordinate limits, endpoint authorization, review confirmation and refusal conditions; browser tests select regions and download copies, and the actual Windows EXE is smoke-tested.
+Automated tests additionally check independently verified property removals, residual rule counts, invalid comparison refusal, exact ZIP bounds, and all ZIP entries, malformed compression, canonical names, both PDF xref revision forms, hybrid ambiguity, parser warnings, worker timeouts, and batch continuation. Tests cover hidden flags, changes, cache, relationship privacy, corrupt/unsupported input, DTD refusal (UTF-8/16), resource limits, non-modification, CSV and local API authorization. The scanner was additionally exercised on synthetic but real DOCX/XLSX/PPTX generated with python-docx, openpyxl and python-pptx (not runtime dependencies). CI includes a Playwright browser test for the demo, language switch, synthetic Office/PDF uploads, verified Office copy download, report export, and mobile layout. PDF tests cover fixed-label indicators, absence of private sentinel values, unchanged source, read-only cleanup refusal, encrypted and malformed inputs, and timeout/structure limits. Cleanup tests cover unchanged package parts, residual findings, unsupported/signature/macro refusal and digest-bound API authorization. Raster redaction tests independently compare source preview and exact output pixels, test output structure without text or original objects, validate coordinate limits, endpoint authorization, review confirmation and refusal conditions; browser tests select regions and download copies, and the actual Windows EXE is smoke-tested.
 
 ## Road to 1.0
 

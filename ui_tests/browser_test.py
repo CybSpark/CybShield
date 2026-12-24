@@ -37,7 +37,7 @@ def main():
             page.goto(f"http://127.0.0.1:{server.server_port}")
             page.get_by_role("button",name="Try demo").click()
             assert page.locator("#total").inner_text()=="4"
-            assert "1.0 RC3" in page.locator(".brand").inner_text()
+            assert "1.0 RC4" in page.locator(".brand").inner_text()
             assert "Synthetic demo" in page.locator("#results").inner_text()
             page.screenshot(path=str(screens/"cybshield-desktop.png"),full_page=True)
             page.locator("#lang").click()
@@ -45,7 +45,8 @@ def main():
             page.set_viewport_size({"width":390,"height":844})
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
             page.screenshot(path=str(screens/"cybshield-mobile.png"),full_page=True)
-            page.locator("#files").set_input_files({"name":"synthetic.xlsx","mimeType":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","buffer":sample()})
+            original_sample=sample()
+            page.locator("#files").set_input_files({"name":"synthetic.xlsx","mimeType":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","buffer":original_sample})
             expect(page.locator("#total")).to_have_text("1")
             assert "HIDDEN_SHEET" in page.locator("#results").inner_text()
             assert "DEMO_PRIVATE" not in page.locator("#results").inner_text()
@@ -57,19 +58,58 @@ def main():
             assert {f["code"] for f in result["findings"]}=={"HIDDEN_SHEET"}
             expect(page.locator(".cleanup-result")).to_contain_text("Удалено свойств: 1")
             expect(page.locator(".comparison")).to_contain_text("Срабатывания в копии: 1")
+            expect(page.locator(".comparison-detail")).to_contain_text("creator")
+            expect(page.locator(".comparison-rules")).to_contain_text("HIDDEN_SHEET")
+            assert "DEMO_AUTHOR" not in page.locator(".comparison-detail").inner_text()
+            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+
             page.screenshot(path=str(screens/"cybshield-cleanup-mobile.png"),full_page=True)
             with page.expect_download() as d:
                 page.get_by_role("button",name="↓ JSON отчёт").click()
             assert d.value.suggested_filename=="cybshield-report.json"
-            assert json.loads(Path(d.value.path()).read_text(encoding="utf-8"))["version"]=="1.0.0-rc.3"
+            exported=json.loads(Path(d.value.path()).read_text(encoding="utf-8"))
+            assert exported["version"]=="1.0.0-rc.4"
+            assert len(exported["comparisons"])==1
+            cmp=exported["comparisons"][0]
+            assert cmp["removed_fields"]==[{"part":"docProps/core.xml","field":"creator","group":"identity","count":1}]
+            assert cmp["original_sha256"]==hashlib.sha256(original_sample).hexdigest()==exported["reports"][0]["sha256"]
+            assert cmp["copy_sha256"]==hashlib.sha256(Path(cleaned.value.path()).read_bytes()).hexdigest()
+            assert "DEMO_AUTHOR" not in json.dumps(exported)
+            with page.expect_download() as csv_report:
+                page.get_by_role("button",name="↓ CSV",exact=True).click()
+            import csv
+            rows=list(csv.DictReader(Path(csv_report.value.path()).open(encoding="utf-8-sig",newline="")))
+            assert any(r["scope"]=="removed_property" and r["code"]=="creator" and r["field_count"]=="1" for r in rows)
+            assert any(r["scope"]=="comparison" and r["code"]=="HIDDEN_SHEET" and r["after_occurrences"]=="1" for r in rows)
+            # Corrupt only the synthetic response bytes: comparison headers stay unchanged.
+            downloads=[]
+            page.on("download",lambda d: downloads.append(d))
+            def corrupt_response(route):
+                response=route.fetch()
+                body=bytearray(response.body());body[-1]^=1
+                route.fulfill(response=response,body=bytes(body))
+            page.route("**/api/clean",corrupt_response)
+            page.get_by_role("button",name="Очистить метаданные и скачать").click()
+            expect(page.locator(".cleanup-actions .limits")).to_contain_text("Не удалось проверить копию")
+            assert not downloads
+            page.unroute("**/api/clean",corrupt_response)
+
             page.get_by_role("button",name="Очистить список",exact=True).click()
             assert page.locator("#total").inner_text()=="0"
             # Batch cleanup, two original files with colliding base names.
             page.locator("#files").set_input_files([
                 {"name":"same.xlsx","mimeType":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","buffer":sample()},
                 {"name":"same.xlsx","mimeType":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","buffer":sample()},
+                {"name":"broken.docx","mimeType":"application/vnd.openxmlformats-officedocument.wordprocessingml.document","buffer":b"synthetic malformed"},
             ])
-            expect(page.locator("#total")).to_have_text("2")
+            expect(page.locator("#total")).to_have_text("3")
+            assert "broken.docx" in page.locator("#results article").first.inner_text()
+            page.locator("#risk-filter").select_option("high")
+            expect(page.locator("#results article")).to_have_count(2)
+            page.locator("#risk-filter").select_option("no_findings")
+            expect(page.locator("#filtered-empty")).to_be_visible()
+            # Filtering does not silently change which originals batch handles.
+            page.locator("#risk-filter").select_option("high")
             expect(page.locator("#batch-clean")).to_be_enabled()
             page.locator(".clean-group[value=description]").uncheck()
             page.locator(".clean-group[value=organization]").uncheck()
@@ -80,12 +120,21 @@ def main():
             with zipfile.ZipFile(packaged.value.path()) as z:
                 assert set(z.namelist())=={"001_same_cleaned.xlsx","002_same_cleaned.xlsx","cybshield-comparison.json"}
                 manifest=json.loads(z.read("cybshield-comparison.json"))
-                assert len(manifest["files"])==2
-                assert manifest["version"]=="1.0.0-rc.3"
+                assert len(manifest["files"])==3
+                assert manifest["version"]=="1.0.0-rc.4"
                 for item in manifest["files"]:
+                    if item["status"]=="skipped":
+                        assert item["name"]=="broken.docx" and item["reason"]=="reasonIncomplete"
+                        continue
                     assert item["groups"]==["identity"]
                     assert item["before"]==2 and int(item["remaining"])==1
+                    assert item["delivery"]=="packaged" and item["copyStatus"]=="review"
+                    assert item["removed_fields"][0]["field"]=="creator"
                     assert hashlib.sha256(z.read(item["copy"])).hexdigest()==item["sha256"]
+                assert not z.testzip()
+            assert Path(packaged.value.path()).stat().st_size<=128*1024*1024
+            expect(page.locator("#batch-details")).to_contain_text("broken.docx")
+            page.locator("#risk-filter").select_option("all")
             expect(page.locator("#batch-result")).to_contain_text("Очищенные копии собраны: 2")
             page.screenshot(path=str(screens/"cybshield-batch-mobile.png"),full_page=True)
             page.locator("#clear").click()
