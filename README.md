@@ -12,6 +12,12 @@ An offline, read-only privacy preflight for Office documents.
 
 CybShield inspects Word, Excel and PowerPoint documents for structural privacy risks that are easy to miss when you only see the rendered page. It runs locally, requires no Microsoft Office installation, and never modifies the originals.
 
+## Try without installation
+
+Download [demo.html](demo.html) using GitHub’s download button and open it locally. This is a self-contained synthetic preview; file selection is disabled and it cannot inspect real documents.
+
+For the real scanner, double-click `start-windows.cmd` on Windows, or run `sh start.sh` on Linux/macOS. Then open http://localhost:8791. Python is required, but no external packages.
+
 ## Quick start
 
 Requirements: Python 3.10+ and a browser. **No third-party Python packages.**
@@ -63,7 +69,7 @@ python -m unittest discover -s tests -v
 node --check web/app.js
 ```
 
-Ten automated tests cover hidden flags, changes, cache, relationship privacy, corrupt/unsupported input, DTD refusal (UTF-8/16), resource limits, non-modification, CSV and local API authorization. The scanner was additionally exercised on synthetic but real DOCX/XLSX/PPTX generated with python-docx, openpyxl and python-pptx (not runtime dependencies). Browser end-to-end rendering remains unverified in the development environment.
+Ten automated tests cover hidden flags, changes, cache, relationship privacy, corrupt/unsupported input, DTD refusal (UTF-8/16), resource limits, non-modification, CSV and local API authorization. The scanner was additionally exercised on synthetic but real DOCX/XLSX/PPTX generated with python-docx, openpyxl and python-pptx (not runtime dependencies). CI includes a Playwright browser test for the demo, language switch, real scanner API on a synthetic package, export, and mobile layout.
 
 ## Roadmap
 
