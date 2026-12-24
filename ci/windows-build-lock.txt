@@ -1,0 +1,26 @@
+# Windows x64 CPython 3.12.10 only; exact version and SHA-256 per observed wheel.
+# TOFU basis: previously verified successful same-run artifact, not independent upstream attestation.
+# Repository: CybSpark/CybShield; commit: 08249bcd4317f1e70dfb891505cb6ffa41a700ce; run: 51665704875; attempt: 1
+# Artifact ZIP SHA-256: c80b26e666eec23e229f9595700afe59e2a7f7e642814b57c7ff0437047416ef
+# BUILD-ENVIRONMENT.json SHA-256: 4dc5789837483043ac39873a5f23fe09025740d39cf7e4c9bf3d420638dda133
+# The CPython-provided pip bootstrap, OS/toolchain, and test dependencies are not covered.
+# altgraph-0.17.5-py2.py3-none-any.whl, files.pythonhosted.org
+altgraph==0.17.5 --hash=sha256:f3a22400bce1b0c701683820ac4f3b159cd301acab067c51c653e06961600597
+# packaging-26.4-py3-none-any.whl, files.pythonhosted.org
+packaging==26.4 --hash=sha256:81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2
+# pefile-2024.8.26-py3-none-any.whl, files.pythonhosted.org
+pefile==2024.8.26 --hash=sha256:76f8b485dcd3b1bb8166f1128d395fa3d87af26360c2358fb75b80019b957c6f
+# pillow-13.0.0-cp312-cp312-win_amd64.whl, files.pythonhosted.org
+pillow==13.0.0 --hash=sha256:ff3fe9eb621fbb9db4c4be33ab946f6bac5f98ab50ca8d3260503653656c961b
+# pyinstaller-6.22.3-py3-none-win_amd64.whl, files.pythonhosted.org
+pyinstaller==6.22.3 --hash=sha256:500bd58c7bf7e584a8435adccbd763a0b918d5c12b08d74ff50fd79b2915458b
+# pyinstaller_hooks_contrib-2026.11-py3-none-any.whl, files.pythonhosted.org
+pyinstaller-hooks-contrib==2026.11 --hash=sha256:20709535dc4e30d19b1767097ce622f40e12c3112b88d084a1289d01f1183f1b
+# pypdf-7.4.2-py3-none-any.whl, files.pythonhosted.org
+pypdf==7.4.2 --hash=sha256:50c057d2928b337757944aff50d9da4f72666381f9f94f3684f490f1380bd3f7
+# pypdfium2-5.16.0-py3-none-win_amd64.whl, files.pythonhosted.org
+pypdfium2==5.16.0 --hash=sha256:20b6c37a2e88c2f8a446f4c64fa782fb55851202026bff743583be7ea7be47dc
+# pywin32_ctypes-0.2.3-py3-none-any.whl, files.pythonhosted.org
+pywin32-ctypes==0.2.3 --hash=sha256:8a1513379d709975552d202d942d9837758905c8d01eb82b8bcc30918929e7b8
+# setuptools-84.2.1-py3-none-any.whl, files.pythonhosted.org
+setuptools==84.2.1 --hash=sha256:ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2

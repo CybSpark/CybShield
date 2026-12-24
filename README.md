@@ -134,3 +134,5 @@ Actual RC4 Chromium acceptance screenshot (CI run 51665704875), with synthetic d
 ![CybShield document inspection](docs/cybshield-desktop-rc4.png)
 
 [Actual verified before/after comparison on a synthetic XLSX](docs/cybshield-cleanup-mobile-rc4.png)
+
+**For subsequent Windows x64 builds (CPython 3.12.10):** ten wheel inputs are pinned by SHA-256 to the previously verified official-wheel set. CI requires those hashes and validates the actual install report. This is a trust-on-first-use lock, not an independent upstream signature; the previously published release is unchanged. Bootstrap pip, OS and compiler are outside the lock.
