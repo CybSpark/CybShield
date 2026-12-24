@@ -1,4 +1,4 @@
-"""Read-only, bounded PDF structure inspection. No stream content or action is executed."""
+"""Read-only bounded PDF structure and text-pattern inspection; no action executed."""
 from __future__ import annotations
 
 from collections import Counter
@@ -7,11 +7,14 @@ import io
 import logging
 import multiprocessing as mp
 import os
+from pii_patterns import count_units, MAX_TEXT_CHARS
 
 MAX_PDF_NODES = 12000
 MAX_PDF_DEPTH = 64
 MAX_PDF_FINDINGS = 4000
 PDF_TIMEOUT = 15
+PDF_TEXT_PAGES = 100
+PDF_PAGE_CONTENT_LIMIT = 2 * 1024 * 1024
 PDF_MEMORY_LIMIT = 768 * 1024 * 1024  # POSIX worker only; Windows has parser/work/time limits
 
 
@@ -41,6 +44,8 @@ def _scan(data):
     findings = Counter()
     limits = set()
     parts = 0
+    text_chars = 0
+    page_nodes = 0
 
     def add(code, location, count=1):
         if count:
@@ -85,6 +90,12 @@ def _scan(data):
             if isinstance(info, DictionaryObject):
                 add("PDF_PROPERTIES", "PDF document information",
                     sum(not isinstance(v, NullObject) for v in info.values()))
+                candidates, scanned, capped = count_units(v for v in info.values() if isinstance(v,str))
+                text_chars += scanned
+                for code, count in candidates.items():
+                    add(code, "PDF document information", count)
+                if capped:
+                    limits.add("PDF text limit reached; remaining patterns not inspected.")
         if "/Prev" in reader.trailer:
             add("PDF_PREVIOUS_REVISION", "PDF trailer")
         root = reader.root_object
@@ -128,6 +139,8 @@ def _scan(data):
             children = []
             if isinstance(raw, DictionaryObject):
                 kind = value(raw, "/Type")
+                if kind == "/Page":
+                    page_nodes += 1
                 subtype = value(raw, "/Subtype")
                 action = value(raw, "/S")
                 field_type = value(raw, "/FT")
@@ -172,6 +185,42 @@ def _scan(data):
             if len(stack) + len(children) + parts > MAX_PDF_NODES:
                 raise LimitReached
             stack.extend((v, location, depth + 1) for v in reversed(children))
+        # Pattern matching uses extractable text only, not rendering/OCR or actions.
+        # Structural traversal above bounds the page tree first.
+        if page_nodes > PDF_TEXT_PAGES:
+            limits.add("PDF text inspection page limit reached; remaining pages not inspected.")
+        declared = value(pages, "/Count")
+        if not isinstance(declared, int) or declared < 0 or declared > MAX_PDF_NODES:
+            raise LimitReached
+        if declared != page_nodes:
+            limits.add("PDF page tree is inconsistent; text inspection withheld.")
+        else:
+            for index in range(min(page_nodes, PDF_TEXT_PAGES)):
+                if text_chars >= MAX_TEXT_CHARS:
+                    limits.add("PDF text limit reached; remaining patterns not inspected.")
+                    break
+                loc = f"PDF page {index+1}"
+                try:
+                    page = reader.pages[index]
+                    contents = page.get_contents()
+                    if contents is not None and len(contents.get_data()) > PDF_PAGE_CONTENT_LIMIT:
+                        limits.add("A PDF page exceeds the text extraction content limit.")
+                        continue
+                    text = page.extract_text() or ""
+                    if not text.strip():
+                        add("PDF_TEXT_UNAVAILABLE", loc)
+                        continue
+                    counts, scanned, capped = count_units((text,), max_chars=MAX_TEXT_CHARS-text_chars)
+                    text_chars+=scanned
+                    for code, count in counts.items():
+                        add(code, loc, count)
+                    if capped:
+                        limits.add("PDF text limit reached; remaining patterns not inspected.")
+                        break
+                except LimitReached:
+                    raise
+                except Exception:
+                    limits.add("PDF text extraction incomplete on one or more pages.")
     except LimitReached:
         limits.add("PDF structure limit reached; remaining objects were not inspected.")
     except Exception:

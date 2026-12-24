@@ -5,6 +5,7 @@ on:
     paths:
       - 'cybshield.py'
       - 'pdf_inspector.py'
+      - 'pii_patterns.py'
       - 'web/**'
       - 'windows_launcher.py'
       - 'ui_tests/windows_smoke.py'

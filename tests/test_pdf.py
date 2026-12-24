@@ -26,7 +26,7 @@ class PDFTests(unittest.TestCase):
             self.assertEqual(path.read_bytes(), before)
         self.assertEqual(report["status"], "review", report)
         self.assertEqual(report["format"], "PDF")
-        self.assertEqual(report["version"], "0.4.0")
+        self.assertEqual(report["version"], "0.5.0")
         self.assertEqual(report["sha256"], hashlib.sha256(data).hexdigest())
         codes = {f["code"] for f in report["findings"]}
         self.assertTrue({"PDF_PROPERTIES","PDF_ATTACHMENT","PDF_JAVASCRIPT","PDF_ANNOTATION",
@@ -38,7 +38,8 @@ class PDFTests(unittest.TestCase):
 
     def test_plain_pdf_and_encrypted(self):
         clean = inspect_bytes(synthetic_pdf(marked=False), "clean.PDF")
-        self.assertEqual(clean["status"], "no_findings", clean)
+        self.assertEqual(clean["status"], "review", clean)
+        self.assertIn("PDF_TEXT_UNAVAILABLE", {f["code"] for f in clean["findings"]})
         report = inspect_bytes(synthetic_pdf(encrypted=True), "encrypted.pdf")
         self.assertEqual(report["status"], "incomplete", report)
         self.assertEqual({f["code"] for f in report["findings"]}, {"PDF_ENCRYPTED"})

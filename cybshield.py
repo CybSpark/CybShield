@@ -23,8 +23,9 @@ from xml.parsers.expat import ExpatError
 import zipfile
 from multiprocessing import freeze_support
 from pdf_inspector import inspect_pdf
+from pii_patterns import count_units, MAX_TEXT_CHARS
 
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 WEB = Path(__file__).parent / "web"
 MAX_FILE = 32 * 1024 * 1024
 MAX_EXPANDED = 128 * 1024 * 1024
@@ -41,6 +42,16 @@ FORMATS = {
     ".pdf": ("PDF", "")
 }
 RULES = {
+    "PII_EMAIL": ("review", "Possible email address (value omitted)", "Возможный адрес электронной почты (значение скрыто)"),
+    "PII_PHONE": ("review", "Possible Russian phone number (value omitted)", "Возможный номер телефона РФ (значение скрыто)"),
+    "PII_SNILS": ("high", "Possible SNILS (format/label match)", "Возможный СНИЛС (формат/метка)"),
+    "PII_INN": ("high", "Possible labeled INN", "Возможный ИНН (по метке)"),
+    "PII_FIO": ("review", "Possible labeled full name", "Возможное ФИО (по метке)"),
+    "PII_BIRTHDATE": ("review", "Possible labeled date of birth", "Возможная дата рождения (по метке)"),
+    "PII_PASSPORT": ("high", "Possible labeled passport number", "Возможный номер паспорта (по метке)"),
+    "PII_OMS": ("high", "Possible labeled OMS policy number", "Возможный номер полиса ОМС (по метке)"),
+    "PII_CARD": ("high", "Possible payment-card number (Luhn match)", "Возможный номер карты (контрольная сумма)"),
+    "PDF_TEXT_UNAVAILABLE": ("review", "No extractable page text (OCR not performed)", "Текст страницы недоступен (OCR не выполнялся)"),
     "AUTHOR": ("review", "Author / document properties", "Автор / свойства документа"),
     "CUSTOM_PROPERTIES": ("review", "Custom document properties", "Пользовательские свойства"),
     "COMMENT_PART": ("high", "Comment data part", "Блок комментариев"),
@@ -155,6 +166,63 @@ def classify_part(name):
     return None
 
 
+
+def text_part(name):
+    """Explicit supported text parts; no arbitrary embedded content or links."""
+    return bool(name in {"docProps/core.xml", "docProps/app.xml", "docProps/custom.xml", "xl/sharedStrings.xml"}
+                or re.fullmatch(r"word/(?:document|header\d+|footer\d+|footnotes|endnotes|comments[^/]*)\.xml", name)
+                or re.fullmatch(r"xl/(?:worksheets/sheet\d+|comments[^/]*|threadedComments/[^/]+)\.xml", name)
+                or re.fullmatch(r"ppt/(?:slides/slide\d+|notesSlides/notesSlide\d+|comments/[^/]+)\.xml", name))
+
+
+def unit_runs(node, accepted, stop):
+    """Skip nested text units, which the outer traversal handles separately."""
+    todo=list(reversed(list(node)))
+    while todo:
+        child=todo.pop()
+        tag=local(child.tag)
+        if tag in stop:
+            continue
+        if tag in accepted and child.text:
+            yield child.text
+        todo.extend(reversed(list(child)))
+
+
+def text_units(root, name):
+    """Independent paragraphs/cells/properties; join split runs inside one unit."""
+    if name.startswith("docProps/"):
+        for node in root.iter():
+            if len(node)==0 and node.text:
+                yield node.text
+        return
+    if name.startswith("word/") or name.startswith("ppt/"):
+        for node in root.iter():
+            if local(node.tag) == "p":
+                # Run splits must not hide an identifier. Deleted text is also reviewed.
+                yield "".join(unit_runs(node, {"t","delText","instrText"},{"p"}))
+            elif local(node.tag) in {"comment", "cm"}:
+                yield from unit_runs(node, {"text"},{"comment","cm","p"})
+        return
+    if name == "xl/sharedStrings.xml":
+        for node in root.iter():
+            if local(node.tag) == "si":
+                yield "".join(unit_runs(node, {"t"},{"si"}))
+    elif "/worksheets/" in name:
+        for node in root.iter():
+            if local(node.tag) == "c":
+                inline="".join(unit_runs(node, {"t"},{"c"}))
+                if inline:
+                    yield inline
+                elif node.get("t") != "s":
+                    for n in node:
+                        if local(n.tag)=="v" and n.text:
+                            yield n.text
+    else:
+        for node in root.iter():
+            if local(node.tag) in {"t","text"} and node.text:
+                yield node.text
+
+
 def inspect_bytes(data, name):
     """Report only rule names, counts and package locations, never document values."""
     name = file_name(name)
@@ -165,6 +233,8 @@ def inspect_bytes(data, name):
               "findings": [], "limitations": [], "parts_inspected": 0}
     findings = Counter()
     limits = set()
+    text_chars = 0
+    text_limit = False
 
     def add(rule, location, count=1):
         if count:
@@ -233,8 +303,8 @@ def inspect_bytes(data, name):
                     n in {"docProps/core.xml", "docProps/app.xml", "docProps/custom.xml", "word/styles.xml", main} or
                     re.fullmatch(r"word/(?:header\d+|footer\d+|footnotes|endnotes)\.xml", n) or
                     re.fullmatch(r"xl/worksheets/sheet\d+\.xml", n) or
-                    re.fullmatch(r"ppt/slides/slide\d+\.xml", n))
-                if not is_xml or not relevant:
+                    re.fullmatch(r"ppt/slides/slide\d+\.xml", n) or text_part(n))
+                if not is_xml or not (relevant or text_part(n)):
                     continue
                 if part.file_size > MAX_XML:
                     limits.add("An inspected XML part exceeds the size limit.")
@@ -250,6 +320,14 @@ def inspect_bytes(data, name):
                 if n == main and local(root.tag) != {"Word":"document","Excel":"workbook","PowerPoint":"presentation"}[family]:
                     limits.add("Unexpected Office main document structure.")
                     continue
+                if text_part(n) and not text_limit:
+                    candidates, scanned, capped = count_units(text_units(root,n), max_chars=MAX_TEXT_CHARS-text_chars)
+                    text_chars+=scanned
+                    for code, count in candidates.items():
+                        add(code, loc, count)
+                    if capped:
+                        text_limit=True
+                        limits.add("Pattern inspection text limit reached; remaining text not inspected.")
                 nodes = list(root.iter())
                 if n == "[Content_Types].xml":
                     if local(root.tag) != "Types":
@@ -313,9 +391,20 @@ AUTO_FIELDS = {
 }
 
 
-def cleaned_properties(blob, part):
+CLEAN_GROUPS = {
+    "identity": {"creator", "lastModifiedBy"},
+    "description": {"title", "subject", "description", "keywords"},
+    "organization": {"Company", "Manager", "Template"},
+    "printing": {"lastPrinted"},
+}
+
+
+def cleaned_properties(blob, part, groups=None):
     """Preserve qualified names/prefixes and only remove the allowlisted nodes."""
     ns, tag, allowed = AUTO_FIELDS[part]
+    if groups is not None:
+        permitted = set().union(*(CLEAN_GROUPS[g] for g in groups))
+        allowed = {entry for entry in allowed if entry[1] in permitted}
     # The same bounded text and DTD guard is used before DOM parsing.
     text = xml_text(blob)
     try:
@@ -341,7 +430,7 @@ def cleaned_properties(blob, part):
     return doc.toxml(encoding="UTF-8"), removed
 
 
-def clean_metadata(data, name):
+def clean_metadata(data, name, groups=None):
     """Return a new Office package and verified reduction in metadata findings.
 
     All unmodified parts are stored byte-for-byte; no relationship is followed.
@@ -351,6 +440,10 @@ def clean_metadata(data, name):
     ext = Path(file_name(name)).suffix.lower()
     if ext not in {".docx", ".xlsx", ".pptx"}:
         raise ScanError("Cleanup is available only for DOCX, XLSX or PPTX; PDF is read-only.")
+    if groups is None:
+        groups = set(CLEAN_GROUPS)
+    if not groups or not set(groups).issubset(CLEAN_GROUPS):
+        raise ScanError("Choose valid metadata groups before cleanup.")
     before = inspect_bytes(data, name)
     if before["status"] == "incomplete":
         raise ScanError("Cleanup requires a complete DOCX, XLSX or PPTX inspection.")
@@ -383,7 +476,7 @@ def clean_metadata(data, name):
                             if "digital-signature" in v or "vbaproject" in v or "macroenabled" in v:
                                 raise ScanError("Signed or macro-enabled documents are not modified.")
                 if n in AUTO_FIELDS:
-                    value, count = cleaned_properties(archive.read(part), n)
+                    value, count = cleaned_properties(archive.read(part), n, groups)
                     if count:
                         edits[n] = value
                         removed += count
@@ -416,7 +509,8 @@ def clean_metadata(data, name):
     old, new = counts(before), counts(after)
     if after["status"] == "incomplete":
         raise ScanError("Cleaned package did not pass reinspection.")
-    if any(old[key] != new[key] for key in old.keys() | new.keys() if key[0] != "AUTHOR"):
+    if any(old[key] != new[key] for key in old.keys() | new.keys()
+           if key[0] != "AUTHOR" and not (key[0].startswith("PII_") and key[1] in edits and new[key] <= old[key])):
         raise ScanError("Unexpected change to other inspection findings.")
     if (sum(v for k, v in old.items() if k[0] == "AUTHOR")
             - sum(v for k, v in new.items() if k[0] == "AUTHOR")) != removed:
@@ -512,7 +606,9 @@ class App(BaseHTTPRequestHandler):
             if not hmac.compare_digest(self.headers.get("X-CybShield-SHA256", ""), hashlib.sha256(data).hexdigest()):
                 return self.json(409, {"error": "Source file changed; inspect it again."})
             try:
-                cleaned, removed, after = clean_metadata(data, name)
+                selected = self.headers.get("X-CybShield-Clean-Groups")
+                groups = set(selected.split(",")) if selected is not None else None
+                cleaned, removed, after = clean_metadata(data, name, groups)
             except ScanError as exc:
                 return self.json(422, {"error": str(exc)})
             return self.output(200, cleaned, "application/octet-stream", {
@@ -520,6 +616,8 @@ class App(BaseHTTPRequestHandler):
                 "X-CybShield-Remaining": sum(f["count"] for f in after["findings"]),
                 "X-CybShield-Remaining-Locations": len(after["findings"]),
                 "X-CybShield-Status": after["status"],
+                "X-CybShield-Remaining-PII": sum(f["count"] for f in after["findings"] if f["code"].startswith("PII_")),
+                "X-CybShield-Cleaned-SHA256": after["sha256"],
             })
         except (socket.timeout, OSError):
             return

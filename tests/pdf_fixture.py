@@ -37,3 +37,18 @@ def synthetic_pdf(*, marked=True, encrypted=False):
     b = io.BytesIO()
     writer.write(b)
     return b.getvalue()
+
+
+MAIL = "synthetic-person@example.invalid"
+
+
+def text_pdf():
+    writer=PdfWriter()
+    page=writer.add_blank_page(width=400,height=200)
+    font=DictionaryObject({NameObject("/Type"):NameObject("/Font"),NameObject("/Subtype"):NameObject("/Type1"),NameObject("/BaseFont"):NameObject("/Helvetica")})
+    page[NameObject("/Resources")]=DictionaryObject({NameObject("/Font"):DictionaryObject({NameObject("/F1"):writer._add_object(font)})})
+    stream=DecodedStreamObject()
+    stream.set_data(f"BT /F1 14 Tf 10 100 Td ({MAIL}) Tj ET".encode())
+    page[NameObject("/Contents")]=writer._add_object(stream)
+    b=io.BytesIO();writer.write(b);return b.getvalue()
+

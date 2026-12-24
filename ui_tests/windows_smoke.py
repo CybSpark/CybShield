@@ -13,7 +13,7 @@ import zipfile
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests"))
-from pdf_fixture import PRIVATE, synthetic_pdf
+from pdf_fixture import PRIVATE, synthetic_pdf, MAIL, text_pdf
 
 exe = Path(sys.argv[1]).resolve()
 with socket.socket() as sock:
@@ -53,7 +53,8 @@ try:
     assert "DEMO_PRIVATE" not in json.dumps(result)
     req = Request(base + "/api/clean", data=sample.getvalue(), headers={
         "X-CybShield-Token": token, "X-File-Name": "synthetic.xlsx",
-        "X-CybShield-SHA256": hashlib.sha256(sample.getvalue()).hexdigest()
+        "X-CybShield-SHA256": hashlib.sha256(sample.getvalue()).hexdigest(),
+        "X-CybShield-Clean-Groups": "identity"
     }, method="POST")
     with urlopen(req, timeout=5) as response:
         assert response.headers["X-CybShield-Removed"] == "1"
@@ -72,6 +73,14 @@ try:
     assert {"PDF_ATTACHMENT", "PDF_JAVASCRIPT", "PDF_PROPERTIES", "PDF_EXTERNAL_LINK"}.issubset({f["code"] for f in report["findings"]}), report
     assert PRIVATE not in json.dumps(report)
     assert report["sha256"]==hashlib.sha256(pdf).hexdigest()
+    pdf_text=text_pdf()
+    req=Request(base + "/api/inspect", data=pdf_text, headers={
+        "X-CybShield-Token": token, "X-File-Name": "synthetic-text.pdf"
+    }, method="POST")
+    with urlopen(req, timeout=30) as resp:
+        text_report=json.load(resp)
+    assert "PII_EMAIL" in {f["code"] for f in text_report["findings"]}
+    assert MAIL not in json.dumps(text_report)
     print("CybShield: frozen Windows executable served web assets and processed synthetic data successfully.")
 finally:
     if process.poll() is None:

@@ -6,7 +6,7 @@
 
 **Know what you share.**
 
-An offline privacy preflight for Office and PDF documents, with optional Office metadata cleanup.
+An offline privacy preflight for Office and PDF documents, with local personal-data pattern checks and selective Office metadata cleanup.
 
 [English](README.md) · [Русский](README.ru.md)
 
@@ -56,9 +56,13 @@ python cybshield.py scan documents/ --format csv --out findings.csv
 
 A folder argument scans its immediate supported files. Reports never overwrite an existing output file. Exit codes: `0` no supported rule flagged anything; `1` review findings; `2` incomplete inspection or invalid command.
 
+## Local personal-data candidates
+
+The inspector matches limited patterns in supported Office text parts (paragraphs, cells/shared strings, common notes/comments and document properties) and extractable PDF page text and Info properties. It reports only candidate type, location and count. Patterns cover email, Russian phone formats, labeled full name/date of birth/INN/passport/OMS policy, formatted or labeled SNILS and 16-digit Luhn-valid card candidates. This is heuristic: false positives and misses are possible, especially for unlabeled identifiers, names, addresses, text split across lines/cells, unusual encodings, images and scans. It does not use cloud AI, OCR, name recognition, databases or validate identities. No actual matches are shown or copied into reports. A PDF page without extractable text is explicitly flagged. Work is bounded to 2 million text characters, 100 PDF pages and a 2 MiB page-content limit, plus the existing structure/worker limits; exceeding a limit means incomplete.
+
 ## Clean metadata and download
 
-After inspection, a supported unsigned DOCX, XLSX or PPTX with standard descriptive properties has a **Clean metadata & download** button. It creates a separate `*_cleaned.docx/xlsx/pptx` copy in memory and downloads it; the original is never changed. The new package is verified part-by-part and rescanned before returning it. The interface displays how many properties were removed and how many individual findings remain.
+After inspection, a supported unsigned DOCX, XLSX or PPTX with standard descriptive properties has a **Clean metadata & download** button. Select identity, descriptive, organization/template and/or printing property groups in the cleanup panel. The browser verifies the downloaded copy against its rescanned SHA-256. The comparison shows original/copy finding totals and remaining PII-pattern candidates; the list below remains the original inspection. **Clean supported files to ZIP** processes eligible files sequentially, into one 128 MiB bounded archive with uniquely numbered copies and a JSON comparison manifest including skipped files and reasons. The manifest includes filenames and SHA-256; review before sharing. It creates a separate `*_cleaned.docx/xlsx/pptx` copy in memory and downloads it; the original is never changed. The new package is verified part-by-part and rescanned before returning it. The interface displays how many properties were removed and how many individual findings remain.
 
 - Removes selected standard author, last editor, title, subject, description, keywords, last printed, Company, Manager and Template properties. The entire Office document body and other package parts are preserved byte-for-byte; fields that reference document properties may display different values when recalculated.
 - **Does not** automatically remove comments, tracked changes, hidden sheets/rows/columns/text/slides, notes, custom properties, embedded content, links or macros. Review those manually. Other metadata can remain.
@@ -85,7 +89,7 @@ The report provides package locations or PDF structural object numbers and count
 
 ## PDF inspection (read-only)
 
-A supported PDF is parsed in a disposable local process using strict parsing. The scanner follows reachable structural dictionaries/arrays, counts the indicated structures, and omits actual metadata, annotation/field text, attachment names and contents, and link destinations. It does not render PDFs, execute actions, fetch URLs, extract attachments, scan malware, OCR, inspect all text, reconstruct earlier revisions or verify signatures. Counts refer to structural indicators; one file or form may produce several related indicators. **PDF cleanup and redaction are not available.** Review findings in an approved workflow.
+A supported PDF is parsed in a disposable local process using strict parsing. The scanner follows reachable structural dictionaries/arrays, counts the indicated structures, and omits actual metadata, annotation/field text, attachment names and contents, and link destinations. It also checks selected patterns in extractable, bounded page text. It does not render PDFs, execute actions, fetch URLs, extract attachments, scan malware, OCR, inspect all text, reconstruct earlier revisions or verify signatures. Counts refer to structural indicators; one file or form may produce several related indicators. **PDF cleanup and redaction are not available.** Review findings in an approved workflow.
 
 The PDF input limit is 32 MiB. A maximum of 12,000 traversed entries / 64 levels and 4,000 PDF finding locations is enforced, along with bounded parser stream and collection settings, a 15-second worker response deadline and an address-space cap on supporting POSIX systems. The Windows worker has parser, traversal and time limits but no operating-system memory sandbox. Malformed, encrypted, timed-out, unsupported or limit-exceeded files are marked incomplete, not cleared for sharing.
 
@@ -108,11 +112,15 @@ node --check web/app.js
 
 Automated tests cover hidden flags, changes, cache, relationship privacy, corrupt/unsupported input, DTD refusal (UTF-8/16), resource limits, non-modification, CSV and local API authorization. The scanner was additionally exercised on synthetic but real DOCX/XLSX/PPTX generated with python-docx, openpyxl and python-pptx (not runtime dependencies). CI includes a Playwright browser test for the demo, language switch, synthetic Office/PDF uploads, verified Office copy download, report export, and mobile layout. PDF tests cover fixed-label indicators, absence of private sentinel values, unchanged source, read-only cleanup refusal, encrypted and malformed inputs, and timeout/structure limits. Cleanup tests cover unchanged package parts, residual findings, unsupported/signature/macro refusal and digest-bound API authorization.
 
+## Road to 1.0
+
+This release is a preview, not a certified disclosure tool. The next major milestone is a separate verified PDF redaction workflow: explicit region selection, rendering and rebuilding a copy without hidden original content, independent raster/text/structure checks, and clear warnings about destroyed signatures, accessibility and searchable text. PDF redaction is deliberately not enabled yet. Broader detection uses conservative local tests and explicit coverage limits before we can call 1.0 ready.
+
 ## Roadmap
 
 - More OOXML content coverage with explicit evidence and test fixtures.
 - More file-by-file guidance and carefully tested opt-in remediation rules.
-- More PDF coverage and scanned-document review (OCR and redaction are out of scope today).
+- More PDF coverage and separately validated scanned-document review/redaction.
 - A signed portable desktop distribution.
 
 No hospital records, actual personal data or production files are included.
