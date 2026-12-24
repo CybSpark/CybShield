@@ -20,6 +20,12 @@ Download [demo.html](demo.html) using GitHub’s download button and open it loc
 
 For the real scanner, double-click `start-windows.cmd` on Windows, or run `sh start.sh` on Linux/macOS. Then open http://localhost:8791. Python is required, but no external packages.
 
+## Windows standalone executable (x64)
+
+Download `CybShield-Windows-x64.exe` and its SHA-256 checksum from [Releases](https://github.com/CybSpark/CybShield/releases). No Python installation is needed for the executable. Double-click to start the local server and open http://127.0.0.1:8791. Keep the console window open while working; press Ctrl+C to stop the server. File inspection stays local and originals are never modified.
+
+The executable is **unsigned** and may trigger Windows SmartScreen. Verify its SHA-256 against the published manifest before running; follow your organization's software approval policy. It is built and smoke-tested on a Windows GitHub Actions runner. Command-line options remain available: `CybShield-Windows-x64.exe --help`.
+
 ## Screenshots
 
 Actual screenshots from the automated Chromium browser test using **synthetic demo data**.

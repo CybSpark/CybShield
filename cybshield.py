@@ -348,10 +348,13 @@ class App(BaseHTTPRequestHandler):
         pass
 
 
-def serve(port):
+def serve(port, *, open_browser=False):
     server = ThreadingHTTPServer(("127.0.0.1", port), App)
     server.slots = threading.BoundedSemaphore(2)
-    print(f"CybShield: http://localhost:{port}", flush=True)
+    print(f"CybShield: http://127.0.0.1:{server.server_port}", flush=True)
+    if open_browser:
+        import webbrowser
+        threading.Thread(target=webbrowser.open, args=(f"http://127.0.0.1:{server.server_port}",), daemon=True).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
@@ -360,7 +363,7 @@ def serve(port):
         server.server_close()
 
 
-def main(argv=None):
+def main(argv=None, *, open_browser=False):
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action")
     web = sub.add_parser("serve", help="Start a local browser-based inspector")
@@ -374,7 +377,7 @@ def main(argv=None):
         parser.print_help()
         return 0
     if args.action == "serve":
-        serve(args.port)
+        serve(args.port, open_browser=open_browser)
         return 0
     paths = []
     for value in args.paths:
