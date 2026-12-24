@@ -7,7 +7,7 @@ import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from cybshield import App, ThreadingHTTPServer
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, expect
 
 
 def sample():
@@ -39,7 +39,7 @@ def main():
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
             page.screenshot(path=str(screens/"cybshield-mobile.png"),full_page=True)
             page.locator("#files").set_input_files({"name":"synthetic.xlsx","mimeType":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","buffer":sample()})
-            page.wait_for_function("document.querySelector('#total').textContent==='1'")
+            expect(page.locator("#total")).to_have_text("1")
             assert "HIDDEN_SHEET" in page.locator("#results").inner_text()
             assert "DEMO_PRIVATE" not in page.locator("#results").inner_text()
             with page.expect_download() as d:
@@ -52,7 +52,7 @@ def main():
             remote_requests=[]
             offline.on("request",lambda r:remote_requests.append(r.url) if r.url.startswith(("http:","https:")) else None)
             offline.goto((Path(__file__).resolve().parents[1]/"demo.html").as_uri())
-            offline.wait_for_function("document.querySelector('#total').textContent==='3'")
+            expect(offline.locator("#total")).to_have_text("3")
             assert offline.locator("#choose").is_disabled()
             assert not remote_requests,remote_requests
             b.close()
