@@ -12,6 +12,9 @@ from urllib.request import urlopen, Request
 import zipfile
 
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests"))
+from pdf_fixture import PRIVATE, synthetic_pdf
+
 exe = Path(sys.argv[1]).resolve()
 with socket.socket() as sock:
     sock.bind(("127.0.0.1", 0))
@@ -59,6 +62,16 @@ try:
     with zipfile.ZipFile(io.BytesIO(cleaned)) as z, zipfile.ZipFile(sample) as original:
         assert b"DEMO_AUTHOR" not in z.read("docProps/core.xml")
         assert z.read("xl/workbook.xml") == original.read("xl/workbook.xml")
+    pdf=synthetic_pdf()
+    req=Request(base + "/api/inspect", data=pdf, headers={
+        "X-CybShield-Token": token, "X-File-Name": "synthetic.pdf"
+    }, method="POST")
+    with urlopen(req, timeout=30) as resp:
+        report=json.load(resp)
+    assert report["status"]=="review", report
+    assert {"PDF_ATTACHMENT", "PDF_JAVASCRIPT", "PDF_PROPERTIES", "PDF_EXTERNAL_LINK"}.issubset({f["code"] for f in report["findings"]}), report
+    assert PRIVATE not in json.dumps(report)
+    assert report["sha256"]==hashlib.sha256(pdf).hexdigest()
     print("CybShield: frozen Windows executable served web assets and processed synthetic data successfully.")
 finally:
     if process.poll() is None:

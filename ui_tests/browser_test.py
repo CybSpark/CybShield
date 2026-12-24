@@ -7,6 +7,8 @@ import sys
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests"))
+from pdf_fixture import PRIVATE, synthetic_pdf
 from cybshield import App, ThreadingHTTPServer, inspect_bytes
 from playwright.sync_api import sync_playwright, expect
 
@@ -32,7 +34,7 @@ def main():
             errors=[];page.on("pageerror",lambda e: errors.append(str(e)))
             page.goto(f"http://127.0.0.1:{server.server_port}")
             page.get_by_role("button",name="Try demo").click()
-            assert page.locator("#total").inner_text()=="3"
+            assert page.locator("#total").inner_text()=="4"
             assert "Synthetic demo" in page.locator("#results").inner_text()
             page.screenshot(path=str(screens/"cybshield-desktop.png"),full_page=True)
             page.locator("#lang").click()
@@ -58,12 +60,27 @@ def main():
             assert d.value.suggested_filename=="cybshield-report.json"
             page.get_by_role("button",name="Очистить список",exact=True).click()
             assert page.locator("#total").inner_text()=="0"
+            local_requests=[]
+            page.on("request", lambda r: local_requests.append(r.url))
+            original=synthetic_pdf()
+            page.locator("#files").set_input_files({"name":"synthetic.pdf","mimeType":"application/pdf","buffer": original})
+            expect(page.locator("#total")).to_have_text("1")
+            expect(page.locator("#results")).to_contain_text("PDF_JAVASCRIPT",timeout=20000)
+            text=page.locator("#results").inner_text()
+            assert "PDF_ATTACHMENT" in text and "PDF_EXTERNAL_LINK" in text and PRIVATE not in text
+            assert "PDF проверяется только на чтение" in text
+            assert page.get_by_role("button",name="Очистить метаданные и скачать").count()==0
+            assert all(url.startswith(f"http://127.0.0.1:{server.server_port}/") for url in local_requests), local_requests
+            page.screenshot(path=str(screens/"cybshield-pdf-mobile.png"),full_page=True)
+            with page.expect_download() as downloaded:
+                page.get_by_role("button",name="↓ JSON отчёт").click()
+            assert PRIVATE not in Path(downloaded.value.path()).read_text(encoding="utf-8")
             assert not errors,errors
             offline=b.new_page(viewport={"width":1440,"height":920})
             remote_requests=[]
             offline.on("request",lambda r:remote_requests.append(r.url) if r.url.startswith(("http:","https:")) else None)
             offline.goto((Path(__file__).resolve().parents[1]/"demo.html").as_uri())
-            expect(offline.locator("#total")).to_have_text("3")
+            expect(offline.locator("#total")).to_have_text("4")
             assert offline.locator("#choose").is_disabled()
             assert offline.get_by_role("button",name="Clean metadata & download").count()==0
             assert not remote_requests,remote_requests

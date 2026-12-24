@@ -6,7 +6,7 @@
 
 **Know what you share.**
 
-An offline privacy preflight and optional metadata cleaner for Office documents.
+An offline privacy preflight for Office and PDF documents, with optional Office metadata cleanup.
 
 [English](README.md) · [Русский](README.ru.md)
 
@@ -14,13 +14,13 @@ An offline privacy preflight and optional metadata cleaner for Office documents.
 
 </div>
 
-CybShield inspects Word, Excel and PowerPoint documents for structural privacy risks that are easy to miss when you only see the rendered page. It runs locally, requires no Microsoft Office installation, and never modifies the originals.
+CybShield inspects Word, Excel, PowerPoint and PDF documents for structural privacy risks that are easy to miss when you only see the rendered page. It runs locally, requires no Microsoft Office installation, and never modifies the originals.
 
 ## Try without installation
 
 Download [demo.html](demo.html) using GitHub’s download button and open it locally. This is a self-contained synthetic preview; file selection is disabled and it cannot inspect real documents.
 
-For the real scanner, double-click `start-windows.cmd` on Windows, or run `sh start.sh` on Linux/macOS. Then open http://localhost:8791. Python is required, but no external packages.
+For the real scanner, double-click `start-windows.cmd` on Windows, or run `sh start.sh` on Linux/macOS. Then open http://localhost:8791. Python 3.10+ and the pinned PDF parsing dependency are required: install them first with `python -m pip install -r requirements.txt`.
 
 ## Windows standalone executable (x64)
 
@@ -38,9 +38,10 @@ Actual screenshots from the automated Chromium browser test using **synthetic de
 
 ## Quick start
 
-Requirements: Python 3.10+ and a browser. **No third-party Python packages.**
+Requirements: Python 3.10+ and a browser. PDF support uses [pypdf](https://pypi.org/project/pypdf/7.4.2/) 7.4.2 (BSD-3-Clause, see [third-party notice](THIRD_PARTY_NOTICES.txt)). Install the pinned dependency once; inspection itself is offline.
 
 ```bash
+python -m pip install -r requirements.txt
 python cybshield.py serve
 ```
 
@@ -49,7 +50,7 @@ Open **http://localhost:8791**. Choose multiple documents or drag them onto the 
 For the command line:
 
 ```bash
-python cybshield.py scan report.xlsx brief.docx slides.pptx --out findings.json
+python cybshield.py scan report.xlsx brief.docx slides.pptx document.pdf --out findings.json
 python cybshield.py scan documents/ --format csv --out findings.csv
 ```
 
@@ -66,7 +67,7 @@ After inspection, a supported unsigned DOCX, XLSX or PPTX with standard descript
 
 ## Supported file types
 
-DOCX / DOCM, XLSX / XLSM, PPTX / PPTM. The legacy binary formats DOC, XLS, PPT, encrypted Office files, PDF and image-only documents are not supported in this preview.
+DOCX / DOCM, XLSX / XLSM, PPTX / PPTM and **PDF (read-only)**. Legacy binary DOC/XLS/PPT and encrypted Office files are unsupported. Encrypted PDFs are flagged as incomplete; no password is requested. Image-only PDFs can be checked structurally, but no OCR or image-content analysis is performed.
 
 | Check | What is reported |
 | --- | --- |
@@ -76,18 +77,27 @@ DOCX / DOCM, XLSX / XLSM, PPTX / PPTM. The legacy binary formats DOC, XLS, PPT, 
 | PowerPoint | Hidden slide flag; speaker notes parts |
 | OOXML relationships | External relationships and hyperlinks, excluding target values |
 | Other package parts | Embedded files/OLE/ActiveX, macro-format/VBA indicators, custom XML, embedded media, signature parts |
+| PDF properties | Document information dictionary property count and metadata/XMP stream presence (values and stream content omitted) |
+| PDF interactivity | Annotation entries, form/XFA structures, embedded/associated file indicators, JavaScript and open/event-action indicators, URI links and external actions, interactive media |
+| PDF other indicators | Optional-content layers, application-private data, signature and previous-revision indicators where exposed by the current structure |
 
-The report provides package locations and counts, not content values. A formatting flag, cache, notes part or comment part indicates something to review; it does not prove that the part contains sensitive information. A hidden-text style declaration may be unused. Normal media and hyperlinks may be expected.
+The report provides package locations or PDF structural object numbers and counts, not content values. A formatting flag, cache, notes part or comment part indicates something to review; it does not prove that the part contains sensitive information. A hidden-text style declaration may be unused. Normal media and hyperlinks may be expected.
+
+## PDF inspection (read-only)
+
+A supported PDF is parsed in a disposable local process using strict parsing. The scanner follows reachable structural dictionaries/arrays, counts the indicated structures, and omits actual metadata, annotation/field text, attachment names and contents, and link destinations. It does not render PDFs, execute actions, fetch URLs, extract attachments, scan malware, OCR, inspect all text, reconstruct earlier revisions or verify signatures. Counts refer to structural indicators; one file or form may produce several related indicators. **PDF cleanup and redaction are not available.** Review findings in an approved workflow.
+
+The PDF input limit is 32 MiB. A maximum of 12,000 traversed entries / 64 levels and 4,000 PDF finding locations is enforced, along with bounded parser stream and collection settings, a 15-second worker response deadline and an address-space cap on supporting POSIX systems. The Windows worker has parser, traversal and time limits but no operating-system memory sandbox. Malformed, encrypted, timed-out, unsupported or limit-exceeded files are marked incomplete, not cleared for sharing.
 
 ## Privacy and security
 
-- Inspection uses read-only ZIP/XML parsing. Optional cleanup rewrites only the selected descriptive metadata in a separate package. No Office app launch, macro execution or relationship dereferencing.
+- Inspection uses read-only ZIP/XML or PDF structure parsing. Optional cleanup rewrites only the selected descriptive metadata in a separate package. No Office app launch, macro execution or relationship dereferencing.
 - No network lookups, telemetry, external services, uploaded file persistence or unattended cleanup.
 - The web interface binds only to 127.0.0.1. Host checks, per-run mutation token, strict CSP, and bounded simultaneous scans help protect the local endpoint. Not suitable for public or multi-user deployment.
 - File limit 32 MiB, expanded package limit 128 MiB, 4,096 parts, inspected XML part limit 8 MiB. Duplicate/path-traversal archive entries, encrypted parts, XML DTDs/entities, malformed required XML, and limit violations are refused or marked incomplete.
 - JSON and CSV reports include filenames, internal package locations, and counts; JSON also includes file SHA-256. Review them before sharing. They may still reveal identifying metadata such as filenames. CSV guards against common formula-injection prefixes.
 
-**Important:** this is a structural preflight, not a complete PII detector, malware scanner, signature validator or certification of safe disclosure. It does not read all text, inspect embedded images/EXIF, nested files, external destinations, or every possible OOXML variation. Unsupported or incomplete inspection must not be interpreted as clean. No finding does not guarantee safety. Use an approved manual review workflow for sensitive documents.
+**Important:** this is a structural preflight, not a complete PII detector, malware scanner, signature validator or certification of safe disclosure. It does not read all text, inspect embedded images/EXIF, nested files, external destinations, prior PDF revisions or every possible OOXML/PDF variation. Unsupported or incomplete inspection must not be interpreted as clean. No finding does not guarantee safety. Use an approved manual review workflow for sensitive documents.
 
 ## Testing
 
@@ -96,13 +106,13 @@ python -m unittest discover -s tests -v
 node --check web/app.js
 ```
 
-Automated tests cover hidden flags, changes, cache, relationship privacy, corrupt/unsupported input, DTD refusal (UTF-8/16), resource limits, non-modification, CSV and local API authorization. The scanner was additionally exercised on synthetic but real DOCX/XLSX/PPTX generated with python-docx, openpyxl and python-pptx (not runtime dependencies). CI includes a Playwright browser test for the demo, language switch, synthetic package inspection, verified copy download, export, and mobile layout. Cleanup tests cover unchanged package parts, residual findings, unsupported/signature/macro refusal and digest-bound API authorization.
+Automated tests cover hidden flags, changes, cache, relationship privacy, corrupt/unsupported input, DTD refusal (UTF-8/16), resource limits, non-modification, CSV and local API authorization. The scanner was additionally exercised on synthetic but real DOCX/XLSX/PPTX generated with python-docx, openpyxl and python-pptx (not runtime dependencies). CI includes a Playwright browser test for the demo, language switch, synthetic Office/PDF uploads, verified Office copy download, report export, and mobile layout. PDF tests cover fixed-label indicators, absence of private sentinel values, unchanged source, read-only cleanup refusal, encrypted and malformed inputs, and timeout/structure limits. Cleanup tests cover unchanged package parts, residual findings, unsupported/signature/macro refusal and digest-bound API authorization.
 
 ## Roadmap
 
 - More OOXML content coverage with explicit evidence and test fixtures.
 - More file-by-file guidance and carefully tested opt-in remediation rules.
-- PDF privacy checks and scanned-document review.
+- More PDF coverage and scanned-document review (OCR and redaction are out of scope today).
 - A signed portable desktop distribution.
 
 No hospital records, actual personal data or production files are included.

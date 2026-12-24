@@ -1,4 +1,4 @@
-"""CybShield — local Office document privacy preflight and optional metadata cleanup."""
+"""CybShield — local Office/PDF privacy preflight and optional Office metadata cleanup."""
 from __future__ import annotations
 
 import argparse
@@ -21,8 +21,10 @@ from xml.etree import ElementTree as ET
 from xml.dom import minidom
 from xml.parsers.expat import ExpatError
 import zipfile
+from multiprocessing import freeze_support
+from pdf_inspector import inspect_pdf
 
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 WEB = Path(__file__).parent / "web"
 MAX_FILE = 32 * 1024 * 1024
 MAX_EXPANDED = 128 * 1024 * 1024
@@ -35,7 +37,8 @@ BOOL_FALSE = {"0", "false", "off"}
 FORMATS = {
     ".docx": ("Word", "word/document.xml"), ".docm": ("Word", "word/document.xml"),
     ".xlsx": ("Excel", "xl/workbook.xml"), ".xlsm": ("Excel", "xl/workbook.xml"),
-    ".pptx": ("PowerPoint", "ppt/presentation.xml"), ".pptm": ("PowerPoint", "ppt/presentation.xml")
+    ".pptx": ("PowerPoint", "ppt/presentation.xml"), ".pptm": ("PowerPoint", "ppt/presentation.xml"),
+    ".pdf": ("PDF", "")
 }
 RULES = {
     "AUTHOR": ("review", "Author / document properties", "Автор / свойства документа"),
@@ -56,6 +59,22 @@ RULES = {
     "VBA": ("high", "VBA project or macro-enabled format", "Проект VBA / формат с макросами"),
     "CUSTOM_XML": ("review", "Custom XML data part", "Пользовательский XML"),
     "MEDIA": ("review", "Embedded media (metadata/content not inspected)", "Встроенные медиа (содержимое и EXIF не проверены)"),
+    "PDF_PROPERTIES": ("review", "Document information properties (values omitted)", "Свойства документа (значения скрыты)"),
+    "PDF_XMP": ("review", "XMP or metadata stream (content not inspected)", "XMP или блок метаданных (содержимое не проверено)"),
+    "PDF_ATTACHMENT": ("high", "Embedded or associated file indicator", "Признак встроенного или связанного файла"),
+    "PDF_ANNOTATION": ("review", "Annotation entries (comments, links or widgets)", "Аннотации (комментарии, ссылки или виджеты)"),
+    "PDF_FORM": ("review", "Interactive form or form field", "Интерактивная форма или поле"),
+    "PDF_XFA": ("high", "XFA form data", "Данные формы XFA"),
+    "PDF_AUTO_ACTION": ("review", "Open/additional action entry (may be navigation)", "Действие при открытии или событии (возможно переход)"),
+    "PDF_JAVASCRIPT": ("high", "JavaScript indicator (not executed)", "Признак JavaScript (не выполнялся)"),
+    "PDF_EXTERNAL_LINK": ("review", "URI link (destination omitted)", "Внешняя ссылка (адрес скрыт)"),
+    "PDF_EXTERNAL_ACTION": ("high", "External launch, file or form action", "Внешний запуск, файловое или формовое действие"),
+    "PDF_ACTIVE_MEDIA": ("high", "Interactive media indicator", "Признак интерактивного медиа"),
+    "PDF_LAYERS": ("review", "Optional-content layers (visibility not evaluated)", "Слои с управляемой видимостью (не вычислялась)"),
+    "PDF_PRIVATE_DATA": ("review", "Application-private data indicator", "Признак служебных данных приложения"),
+    "PDF_SIGNATURE": ("info", "Digital signature indicator (not validated)", "Признак электронной подписи (не проверялась)"),
+    "PDF_PREVIOUS_REVISION": ("review", "Prior revision indicator (not reconstructed)", "Признак предыдущей редакции (не восстанавливалась)"),
+    "PDF_ENCRYPTED": ("high", "Encrypted PDF (content not inspected)", "Зашифрованный PDF (содержимое не проверено)"),
     "SIGNATURE": ("info", "Digital signature part (not validated)", "Блок электронной подписи (не проверена)")
 }
 
@@ -168,10 +187,20 @@ def inspect_bytes(data, name):
         return result
 
     if ext not in FORMATS:
-        limits.add("Unsupported file type. Use DOCX/DOCM, XLSX/XLSM or PPTX/PPTM.")
+        limits.add("Unsupported file type. Use DOCX/DOCM, XLSX/XLSM, PPTX/PPTM or PDF.")
         return finish()
     if len(data) > MAX_FILE:
         limits.add("File exceeds the compressed size limit.")
+        return finish()
+    if ext == ".pdf":
+        if not data.startswith(b"%PDF-"):
+            limits.add("Invalid PDF header.")
+            return finish()
+        pdf_findings, pdf_limits, parts = inspect_pdf(data)
+        for code, loc, count in pdf_findings:
+            add(code, loc, count)
+        limits.update(pdf_limits)
+        result["parts_inspected"] = parts
         return finish()
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
@@ -319,9 +348,11 @@ def clean_metadata(data, name):
     Reject incomplete scans, signed and macro-enabled packages. A successful
     result is not a guarantee of anonymous or safe disclosure.
     """
-    before = inspect_bytes(data, name)
     ext = Path(file_name(name)).suffix.lower()
-    if ext not in {".docx", ".xlsx", ".pptx"} or before["status"] == "incomplete":
+    if ext not in {".docx", ".xlsx", ".pptx"}:
+        raise ScanError("Cleanup is available only for DOCX, XLSX or PPTX; PDF is read-only.")
+    before = inspect_bytes(data, name)
+    if before["status"] == "incomplete":
         raise ScanError("Cleanup requires a complete DOCX, XLSX or PPTX inspection.")
     if any(f["code"] in {"SIGNATURE", "VBA"} for f in before["findings"]):
         raise ScanError("Signed or macro-enabled documents are not modified.")
@@ -555,4 +586,5 @@ def main(argv=None, *, open_browser=False):
 
 
 if __name__ == "__main__":
+    freeze_support()
     sys.exit(main())

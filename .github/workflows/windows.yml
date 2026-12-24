@@ -4,10 +4,13 @@ on:
     branches: [main]
     paths:
       - 'cybshield.py'
+      - 'pdf_inspector.py'
       - 'web/**'
       - 'windows_launcher.py'
       - 'ui_tests/windows_smoke.py'
       - 'requirements*.txt'
+      - 'THIRD_PARTY_NOTICES.txt'
+      - 'tests/pdf_fixture.py'
       - '.github/workflows/windows.yml'
   workflow_dispatch:
 permissions:
@@ -22,9 +25,9 @@ jobs:
         with:
           python-version: '3.12'
           architecture: x64
-      - run: python -m pip install "pyinstaller>=6.11,<7"
+      - run: python -m pip install -r requirements.txt "pyinstaller>=6.11,<7"
       - name: Build unsigned portable executable
-        run: python -m PyInstaller --clean --noconfirm --onefile --console --name CybShield-Windows-x64 --add-data "web:web" windows_launcher.py
+        run: python -m PyInstaller --clean --noconfirm --onefile --console --name CybShield-Windows-x64 --add-data "web:web" --add-data "THIRD_PARTY_NOTICES.txt:." windows_launcher.py
       - name: Smoke test executable on Windows
         run: python ui_tests/windows_smoke.py dist/CybShield-Windows-x64.exe
       - name: SHA-256 integrity manifest
