@@ -1,3 +1,5 @@
+![CybShield — CybSpark](docs/cover.jpg)
+
 # CybShield
 
 Local document inspection, selective Office cleanup and manual raster PDF redaction. **1.0 release candidate.**
