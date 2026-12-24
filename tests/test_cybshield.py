@@ -10,7 +10,7 @@ from unittest.mock import patch
 from http.client import HTTPConnection
 import zipfile
 
-from cybshield import App, TOKEN, ThreadingHTTPServer, inspect_bytes, inspect_path, make_csv, xml, ScanError
+from cybshield import App, TOKEN, ThreadingHTTPServer, inspect_bytes, inspect_path, make_csv, xml, ScanError, clean_metadata
 
 MARK = "PRIVATE_SYNTHETIC_ABC123"
 MANIFEST = '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>'
@@ -132,15 +132,78 @@ class ScannerTest(unittest.TestCase):
             self.assertNotIn(MARK,make_csv([r]))
 
 
+class CleanupTest(unittest.TestCase):
+    def metadata(self):
+        return f'<cp:coreProperties xmlns:cp="{PROP}" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:creator>{MARK}</dc:creator><dc:title>Demo</dc:title><cp:lastModifiedBy>Demo editor</cp:lastModifiedBy><cp:revision>2</cp:revision></cp:coreProperties>'
+
+    def test_metadata_only_and_reinspection_all_formats(self):
+        for name, main, doc in [
+            ("doc.docx", "word/document.xml", f'<w:document xmlns:w="{W}"><w:body><w:p><w:r><w:t>{MARK}</w:t></w:r></w:p></w:body></w:document>'),
+            ("doc.xlsx", "xl/workbook.xml", f'<workbook xmlns="{X}"><sheets><sheet name="Demo" state="hidden"/></sheets></workbook>'),
+            ("doc.pptx", "ppt/presentation.xml", f'<p:presentation xmlns:p="{P}"/>'),
+        ]:
+            with self.subTest(name=name):
+                original = package({main: doc, "docProps/core.xml": self.metadata(), "docProps/app.xml": '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Company>SYNTHETIC</Company><Application>Demo</Application></Properties>', "customXml/item1.xml": "<demo>preserved</demo>"})
+                original_hash = hashlib.sha256(original).hexdigest()
+                cleaned, removed, after = clean_metadata(original, name)
+                self.assertEqual(removed, 4)
+                self.assertEqual(hashlib.sha256(original).hexdigest(), original_hash)
+                self.assertEqual(inspect_bytes(cleaned, name), after)
+                self.assertNotIn("AUTHOR", {f["code"] for f in after["findings"]})
+                self.assertIn("CUSTOM_XML", {f["code"] for f in after["findings"]})
+                with zipfile.ZipFile(io.BytesIO(original)) as src, zipfile.ZipFile(io.BytesIO(cleaned)) as dst:
+                    self.assertEqual(src.namelist(), dst.namelist())
+                    for part in src.namelist():
+                        if part not in {"docProps/core.xml", "docProps/app.xml"}:
+                            self.assertEqual(src.read(part), dst.read(part))
+                    self.assertNotIn(MARK.encode(), dst.read("docProps/core.xml"))
+                    self.assertIn(b"revision", dst.read("docProps/core.xml"))
+                    self.assertIn(b"Application", dst.read("docProps/app.xml"))
+                if name.endswith(".xlsx"):
+                    self.assertIn("HIDDEN_SHEET", {f["code"] for f in after["findings"]})
+
+    def test_cleanup_refuses_unsafe_or_unnecessary(self):
+        for filename, extras in [
+            ("demo.docm", {}),
+            ("demo.docx", {"_xmlsignatures/sig1.xml": "<signature/>"}),
+            ("demo.docx", {"_rels/.rels": f'<Relationships xmlns="{REL}"><Relationship Type="http://schemas.openxmlformats.org/package/2006/relationships/digital-signature/origin" Target="different.bin"/></Relationships>'}),
+            ("demo.docx", {"word/vbaProject.bin": b"macro"}),
+            ("demo.docx", {"word/document.xml": "<broken>"}),
+            ("demo.docx", {"docProps/core.xml": "<!DOCTYPE x><x/>"}),
+            ("demo.docx", {"docProps/core.xml": "<fake><creator>not standard</creator></fake>"}),
+        ]:
+            with self.subTest(filename=filename, parts=list(extras)):
+                with self.assertRaises(ScanError):
+                    clean_metadata(word({"docProps/core.xml": self.metadata(), **extras}), filename)
+        with self.assertRaises(ScanError):
+            clean_metadata(word(), "test.docx")
+
+    def test_preserves_prefixes_and_nonstandard_fields(self):
+        source = word({"docProps/core.xml": f'<cp:coreProperties xmlns:cp="{PROP}" xmlns:d="http://purl.org/dc/elements/1.1/" xmlns:x="urn:demo"><d:creator>person</d:creator><x:creator>extension preserved</x:creator><cp:revision>9</cp:revision></cp:coreProperties>'})
+        out, count, report = clean_metadata(source, "demo.docx")
+        self.assertEqual(count, 1)
+        self.assertIn("AUTHOR", {f["code"] for f in report["findings"]})
+        with zipfile.ZipFile(io.BytesIO(out)) as z:
+            p = z.read("docProps/core.xml")
+            self.assertIn(b"<x:creator>extension preserved</x:creator>", p)
+            self.assertIn(b"xmlns:x=", p)
+
+    def test_directory_size_and_case_collision(self):
+        for extras in [{"docProps/CORE.xml": "<unknown/>", "docProps/core.xml": self.metadata()},
+                       {"directory/": b"not a real directory", "docProps/core.xml": self.metadata()}]:
+            with self.assertRaises(ScanError):
+                clean_metadata(word(extras), "demo.docx")
+
+
 class ApiTest(unittest.TestCase):
     def test_local_api(self):
         server=ThreadingHTTPServer(("127.0.0.1",0),App)
         server.slots=threading.BoundedSemaphore(2)
         thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
         port=server.server_port
-        def req(method,path,body=None,token=TOKEN,host="localhost"):
+        def req(method,path,body=None,token=TOKEN,host="localhost",sha=None):
             conn=HTTPConnection("127.0.0.1",port,timeout=5)
-            conn.request(method,path,body=body,headers={"Host":f"{host}:{port}","X-CybShield-Token":token,"X-File-Name":"test.docx"})
+            conn.request(method,path,body=body,headers={"Host":f"{host}:{port}","X-CybShield-Token":token,"X-File-Name":"test.docx","X-CybShield-SHA256":sha or ""})
             r=conn.getresponse();data=r.read();status=r.status;conn.close()
             return status,data
         try:
@@ -152,6 +215,15 @@ class ApiTest(unittest.TestCase):
             self.assertEqual(json.loads(body)["status"],"no_findings")
             self.assertNotIn(MARK,body.decode())
             self.assertEqual(req("POST","/api/inspect",b"")[0],413)
+            doc=word({"docProps/core.xml": CleanupTest().metadata()})
+            sha=hashlib.sha256(doc).hexdigest()
+            self.assertEqual(req("POST","/api/clean",doc,token="wrong",sha=sha)[0],403)
+            self.assertEqual(req("POST","/api/clean",doc,sha="wrong")[0],409)
+            code,cleaned=req("POST","/api/clean",doc,sha=sha)
+            self.assertEqual(code,200)
+            self.assertEqual(inspect_bytes(cleaned,"test.docx")["status"],"no_findings")
+            empty=word()
+            self.assertEqual(req("POST","/api/clean",empty,sha=hashlib.sha256(empty).hexdigest())[0],422)
         finally:
             server.shutdown();thread.join();server.server_close()
 

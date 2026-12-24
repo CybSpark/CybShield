@@ -1,8 +1,9 @@
-"""CybShield — read-only local Office document privacy preflight."""
+"""CybShield — local Office document privacy preflight and optional metadata cleanup."""
 from __future__ import annotations
 
 import argparse
 from collections import Counter
+import copy
 import csv
 import hashlib
 import hmac
@@ -17,9 +18,11 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlsplit
 from xml.etree import ElementTree as ET
+from xml.dom import minidom
+from xml.parsers.expat import ExpatError
 import zipfile
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 WEB = Path(__file__).parent / "web"
 MAX_FILE = 32 * 1024 * 1024
 MAX_EXPANDED = 128 * 1024 * 1024
@@ -77,7 +80,7 @@ def not_false(value):
     return value is None or str(value).lower() not in BOOL_FALSE
 
 
-def xml(data):
+def xml_text(data):
     """Decode bounded XML and reject DTDs/entities before parsing."""
     if len(data) > MAX_XML:
         raise ScanError("XML part exceeds the size limit.")
@@ -94,8 +97,12 @@ def xml(data):
         raise ScanError("Unsupported XML encoding.") from exc
     if re.search(r"<!\s*(?:DOCTYPE|ENTITY)\b", text, flags=re.I):
         raise ScanError("DTD or entity declarations are not allowed.")
+    return text
+
+
+def xml(data):
     try:
-        return ET.fromstring(text)
+        return ET.fromstring(xml_text(data))
     except ET.ParseError as exc:
         raise ScanError("Invalid XML.") from exc
 
@@ -258,6 +265,134 @@ def inspect_bytes(data, name):
     return finish()
 
 
+
+# Deliberately limited to optional, standard descriptive properties. Never
+# rewrite document content, custom properties, comments, links or hidden data.
+CORE_NS = "http://schemas.openxmlformats.org/package/2006/metadata/core-properties"
+DC_NS = "http://purl.org/dc/elements/1.1/"
+APP_NS = "http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"
+AUTO_FIELDS = {
+    "docProps/core.xml": (
+        CORE_NS, "coreProperties",
+        {(DC_NS, name) for name in ("creator", "title", "subject", "description")}
+        | {(CORE_NS, name) for name in ("lastModifiedBy", "keywords", "lastPrinted")},
+    ),
+    "docProps/app.xml": (
+        APP_NS, "Properties",
+        {(APP_NS, name) for name in ("Company", "Manager", "Template")},
+    ),
+}
+
+
+def cleaned_properties(blob, part):
+    """Preserve qualified names/prefixes and only remove the allowlisted nodes."""
+    ns, tag, allowed = AUTO_FIELDS[part]
+    # The same bounded text and DTD guard is used before DOM parsing.
+    text = xml_text(blob)
+    try:
+        doc = minidom.parseString(text)
+    except (ExpatError, ValueError) as exc:
+        raise ScanError("Cannot safely rewrite document properties.") from exc
+    root = doc.documentElement
+    if doc.doctype or (root.namespaceURI, root.localName) != (ns, tag):
+        return blob, 0
+    removed = 0
+    for node in list(root.childNodes):
+        if node.nodeType != node.ELEMENT_NODE or (node.namespaceURI, node.localName) not in allowed:
+            continue
+        if any(c.nodeType not in (c.TEXT_NODE, c.CDATA_SECTION_NODE) for c in node.childNodes):
+            continue  # unknown/nonstandard structure
+        if not "".join(c.data for c in node.childNodes).strip():
+            continue
+        root.removeChild(node)
+        node.unlink()
+        removed += 1
+    if not removed:
+        return blob, 0
+    return doc.toxml(encoding="UTF-8"), removed
+
+
+def clean_metadata(data, name):
+    """Return a new Office package and verified reduction in metadata findings.
+
+    All unmodified parts are stored byte-for-byte; no relationship is followed.
+    Reject incomplete scans, signed and macro-enabled packages. A successful
+    result is not a guarantee of anonymous or safe disclosure.
+    """
+    before = inspect_bytes(data, name)
+    ext = Path(file_name(name)).suffix.lower()
+    if ext not in {".docx", ".xlsx", ".pptx"} or before["status"] == "incomplete":
+        raise ScanError("Cleanup requires a complete DOCX, XLSX or PPTX inspection.")
+    if any(f["code"] in {"SIGNATURE", "VBA"} for f in before["findings"]):
+        raise ScanError("Signed or macro-enabled documents are not modified.")
+    if not any(f["code"] == "AUTHOR" for f in before["findings"]):
+        raise ScanError("No supported descriptive properties to remove.")
+    edits = {}
+    removed = 0
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            parts = archive.infolist()
+            if (len(parts) > MAX_PARTS
+                    or len({i.filename.casefold() for i in parts}) != len(parts)
+                    or sum(i.file_size for i in parts) > MAX_EXPANDED
+                    or any(i.flag_bits & 1 or (i.is_dir() and i.file_size) for i in parts)
+                    or any(i.filename.startswith("/") or "\\" in i.filename or ".." in PurePosixPath(i.filename).parts for i in parts)):
+                raise ScanError("Unsupported package part count or duplicate names.")
+            # Detect signature and VBA indicators even if placed at an unusual path.
+            for part in parts:
+                n = part.filename
+                if n.lower().startswith("_xmlsignatures/") or "vbaproject" in n.lower():
+                    raise ScanError("Signed or macro-enabled documents are not modified.")
+                if n == "[Content_Types].xml" or n.lower().endswith(".rels"):
+                    if part.file_size > MAX_XML:
+                        raise ScanError("Package relationship or manifest exceeds limit.")
+                    for node in xml(archive.read(part)).iter():
+                        for k in ("Type", "ContentType"):
+                            v = str(attr(node, k, "")).lower()
+                            if "digital-signature" in v or "vbaproject" in v or "macroenabled" in v:
+                                raise ScanError("Signed or macro-enabled documents are not modified.")
+                if n in AUTO_FIELDS:
+                    value, count = cleaned_properties(archive.read(part), n)
+                    if count:
+                        edits[n] = value
+                        removed += count
+            if not removed:
+                raise ScanError("No standard descriptive properties can be safely removed.")
+            out = io.BytesIO()
+            with zipfile.ZipFile(out, "w") as target:
+                target.comment = archive.comment
+                for part in parts:
+                    # Fully reading also checks ZIP CRC. Never extract any path.
+                    payload = archive.read(part)
+                    if part.filename in edits:
+                        payload = edits[part.filename]
+                    target.writestr(copy.copy(part), payload)
+            result = out.getvalue()
+            if len(result) > MAX_FILE:
+                raise ScanError("Cleaned package exceeds the compressed size limit.")
+            with zipfile.ZipFile(io.BytesIO(result)) as verified:
+                if [i.filename for i in verified.infolist()] != [i.filename for i in parts]:
+                    raise ScanError("Output package part verification failed.")
+                for part in parts:
+                    expected = edits[part.filename] if part.filename in edits else archive.read(part)
+                    if verified.read(part.filename) != expected:
+                        raise ScanError("Output package part verification failed.")
+    except (zipfile.BadZipFile, RuntimeError, NotImplementedError, OSError, ValueError) as exc:
+        raise ScanError("Cannot safely create the cleaned Office package.") from exc
+    after = inspect_bytes(result, name)
+    def counts(report):
+        return Counter({(f["code"], f["location"]): f["count"] for f in report["findings"]})
+    old, new = counts(before), counts(after)
+    if after["status"] == "incomplete":
+        raise ScanError("Cleaned package did not pass reinspection.")
+    if any(old[key] != new[key] for key in old.keys() | new.keys() if key[0] != "AUTHOR"):
+        raise ScanError("Unexpected change to other inspection findings.")
+    if (sum(v for k, v in old.items() if k[0] == "AUTHOR")
+            - sum(v for k, v in new.items() if k[0] == "AUTHOR")) != removed:
+        raise ScanError("Expected metadata reduction could not be verified.")
+    return result, removed, after
+
+
 def inspect_path(path):
     p = Path(path)
     try:
@@ -297,7 +432,7 @@ class App(BaseHTTPRequestHandler):
             return p.hostname in {"localhost", "127.0.0.1"} and not p.username and not p.password
         except ValueError:
             return False
-    def output(self, status, content, mime):
+    def output(self, status, content, mime, extra_headers=None):
         if isinstance(content, str):
             content = content.encode()
         self.send_response(status)
@@ -307,6 +442,8 @@ class App(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+        for key, value in (extra_headers or {}).items():
+            self.send_header(key, str(value))
         self.end_headers()
         self.wfile.write(content)
     def json(self, status, obj):
@@ -323,7 +460,8 @@ class App(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.local_host() or not hmac.compare_digest(self.headers.get("X-CybShield-Token", ""), TOKEN):
             return self.json(403, {"error": "Invalid session or host."})
-        if urlsplit(self.path).path != "/api/inspect":
+        route = urlsplit(self.path).path
+        if route not in {"/api/inspect", "/api/clean"}:
             return self.json(404, {"error": "Not found."})
         try:
             length = int(self.headers.get("Content-Length", "0"))
@@ -338,7 +476,20 @@ class App(BaseHTTPRequestHandler):
             if len(data) != length:
                 return self.json(400, {"error": "Incomplete data."})
             name = unquote(self.headers.get("X-File-Name", "document"))
-            return self.json(200, inspect_bytes(data, name))
+            if route == "/api/inspect":
+                return self.json(200, inspect_bytes(data, name))
+            if not hmac.compare_digest(self.headers.get("X-CybShield-SHA256", ""), hashlib.sha256(data).hexdigest()):
+                return self.json(409, {"error": "Source file changed; inspect it again."})
+            try:
+                cleaned, removed, after = clean_metadata(data, name)
+            except ScanError as exc:
+                return self.json(422, {"error": str(exc)})
+            return self.output(200, cleaned, "application/octet-stream", {
+                "X-CybShield-Removed": removed,
+                "X-CybShield-Remaining": sum(f["count"] for f in after["findings"]),
+                "X-CybShield-Remaining-Locations": len(after["findings"]),
+                "X-CybShield-Status": after["status"],
+            })
         except (socket.timeout, OSError):
             return
         finally:

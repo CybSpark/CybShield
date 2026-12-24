@@ -1,5 +1,6 @@
 """Exercise the actual frozen Windows executable, not the Python source."""
 import io
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -41,11 +42,23 @@ try:
     with zipfile.ZipFile(sample, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("[Content_Types].xml", '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>')
         z.writestr("xl/workbook.xml", '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheets><sheet name="DEMO_PRIVATE" state="hidden"/></sheets></workbook>')
+        z.writestr("docProps/core.xml", '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:creator>DEMO_AUTHOR</dc:creator></cp:coreProperties>')
     request = Request(base + "/api/inspect", data=sample.getvalue(), headers={"X-CybShield-Token": token, "X-File-Name": "synthetic.xlsx"}, method="POST")
     with urlopen(request, timeout=5) as response:
         result = json.load(response)
     assert any(f["code"] == "HIDDEN_SHEET" for f in result["findings"])
     assert "DEMO_PRIVATE" not in json.dumps(result)
+    req = Request(base + "/api/clean", data=sample.getvalue(), headers={
+        "X-CybShield-Token": token, "X-File-Name": "synthetic.xlsx",
+        "X-CybShield-SHA256": hashlib.sha256(sample.getvalue()).hexdigest()
+    }, method="POST")
+    with urlopen(req, timeout=5) as response:
+        assert response.headers["X-CybShield-Removed"] == "1"
+        assert response.headers["X-CybShield-Remaining"] == "1"
+        cleaned=response.read()
+    with zipfile.ZipFile(io.BytesIO(cleaned)) as z, zipfile.ZipFile(sample) as original:
+        assert b"DEMO_AUTHOR" not in z.read("docProps/core.xml")
+        assert z.read("xl/workbook.xml") == original.read("xl/workbook.xml")
     print("CybShield: frozen Windows executable served web assets and processed synthetic data successfully.")
 finally:
     if process.poll() is None:

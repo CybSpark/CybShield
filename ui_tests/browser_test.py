@@ -1,12 +1,13 @@
 """End-to-end browser checks on generated sample documents only."""
 import io
+import os
 import threading
 from pathlib import Path
 import sys
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from cybshield import App, ThreadingHTTPServer
+from cybshield import App, ThreadingHTTPServer, inspect_bytes
 from playwright.sync_api import sync_playwright, expect
 
 
@@ -15,6 +16,7 @@ def sample():
     with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("[Content_Types].xml", '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>')
         z.writestr("xl/workbook.xml", '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheets><sheet name="DEMO_PRIVATE" state="hidden"/></sheets></workbook>')
+        z.writestr("docProps/core.xml", '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:creator>DEMO_AUTHOR</dc:creator></cp:coreProperties>')
     return b.getvalue()
 
 
@@ -25,7 +27,7 @@ def main():
     thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
     try:
         with sync_playwright() as p:
-            b=p.chromium.launch(headless=True)
+            b=p.chromium.launch(headless=True, **({"executable_path":os.environ["CYBSHIELD_TEST_CHROMIUM"]} if os.getenv("CYBSHIELD_TEST_CHROMIUM") else {}))
             page=b.new_page(viewport={"width":1440,"height":920},device_scale_factor=1)
             errors=[];page.on("pageerror",lambda e: errors.append(str(e)))
             page.goto(f"http://127.0.0.1:{server.server_port}")
@@ -42,6 +44,15 @@ def main():
             expect(page.locator("#total")).to_have_text("1")
             assert "HIDDEN_SHEET" in page.locator("#results").inner_text()
             assert "DEMO_PRIVATE" not in page.locator("#results").inner_text()
+            assert "DEMO_AUTHOR" not in page.locator("#results").inner_text()
+            with page.expect_download() as cleaned:
+                page.get_by_role("button",name="Очистить метаданные и скачать").click()
+            assert cleaned.value.suggested_filename=="synthetic_cleaned.xlsx"
+            result=inspect_bytes(Path(cleaned.value.path()).read_bytes(), "synthetic_cleaned.xlsx")
+            assert {f["code"] for f in result["findings"]}=={"HIDDEN_SHEET"}
+            expect(page.locator(".cleanup-result")).to_contain_text("1 свойств удалено")
+            expect(page.locator(".cleanup-result")).to_contain_text("1 оставшихся")
+            page.screenshot(path=str(screens/"cybshield-cleanup-mobile.png"),full_page=True)
             with page.expect_download() as d:
                 page.get_by_role("button",name="↓ JSON отчёт").click()
             assert d.value.suggested_filename=="cybshield-report.json"
@@ -54,6 +65,7 @@ def main():
             offline.goto((Path(__file__).resolve().parents[1]/"demo.html").as_uri())
             expect(offline.locator("#total")).to_have_text("3")
             assert offline.locator("#choose").is_disabled()
+            assert offline.get_by_role("button",name="Clean metadata & download").count()==0
             assert not remote_requests,remote_requests
             b.close()
         print("CybShield: browser interactions and screenshots passed.")

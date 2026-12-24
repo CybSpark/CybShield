@@ -6,7 +6,7 @@
 
 **Know what you share.**
 
-An offline, read-only privacy preflight for Office documents.
+An offline privacy preflight and optional metadata cleaner for Office documents.
 
 [English](README.md) · [Русский](README.ru.md)
 
@@ -55,6 +55,15 @@ python cybshield.py scan documents/ --format csv --out findings.csv
 
 A folder argument scans its immediate supported files. Reports never overwrite an existing output file. Exit codes: `0` no supported rule flagged anything; `1` review findings; `2` incomplete inspection or invalid command.
 
+## Clean metadata and download
+
+After inspection, a supported unsigned DOCX, XLSX or PPTX with standard descriptive properties has a **Clean metadata & download** button. It creates a separate `*_cleaned.docx/xlsx/pptx` copy in memory and downloads it; the original is never changed. The new package is verified part-by-part and rescanned before returning it. The interface displays how many properties were removed and how many individual findings remain.
+
+- Removes selected standard author, last editor, title, subject, description, keywords, last printed, Company, Manager and Template properties. The entire Office document body and other package parts are preserved byte-for-byte; fields that reference document properties may display different values when recalculated.
+- **Does not** automatically remove comments, tracked changes, hidden sheets/rows/columns/text/slides, notes, custom properties, embedded content, links or macros. Review those manually. Other metadata can remain.
+- Refuses incomplete inspections, signed packages and macro-enabled files. It does not validate signatures. Review the resulting copy before sharing. A successful cleanup is not an anonymity or confidentiality guarantee.
+- This function requires the locally running app. The online and standalone HTML previews use synthetic data only and cannot clean real files.
+
 ## Supported file types
 
 DOCX / DOCM, XLSX / XLSM, PPTX / PPTM. The legacy binary formats DOC, XLS, PPT, encrypted Office files, PDF and image-only documents are not supported in this preview.
@@ -72,8 +81,8 @@ The report provides package locations and counts, not content values. A formatti
 
 ## Privacy and security
 
-- Read-only ZIP/XML parsing. No Office app launch, macro execution or relationship dereferencing.
-- No network lookups, telemetry, external services, uploaded file persistence or automatic cleanup.
+- Inspection uses read-only ZIP/XML parsing. Optional cleanup rewrites only the selected descriptive metadata in a separate package. No Office app launch, macro execution or relationship dereferencing.
+- No network lookups, telemetry, external services, uploaded file persistence or unattended cleanup.
 - The web interface binds only to 127.0.0.1. Host checks, per-run mutation token, strict CSP, and bounded simultaneous scans help protect the local endpoint. Not suitable for public or multi-user deployment.
 - File limit 32 MiB, expanded package limit 128 MiB, 4,096 parts, inspected XML part limit 8 MiB. Duplicate/path-traversal archive entries, encrypted parts, XML DTDs/entities, malformed required XML, and limit violations are refused or marked incomplete.
 - JSON and CSV reports include filenames, internal package locations, and counts; JSON also includes file SHA-256. Review them before sharing. They may still reveal identifying metadata such as filenames. CSV guards against common formula-injection prefixes.
@@ -87,12 +96,12 @@ python -m unittest discover -s tests -v
 node --check web/app.js
 ```
 
-Ten automated tests cover hidden flags, changes, cache, relationship privacy, corrupt/unsupported input, DTD refusal (UTF-8/16), resource limits, non-modification, CSV and local API authorization. The scanner was additionally exercised on synthetic but real DOCX/XLSX/PPTX generated with python-docx, openpyxl and python-pptx (not runtime dependencies). CI includes a Playwright browser test for the demo, language switch, real scanner API on a synthetic package, export, and mobile layout.
+Automated tests cover hidden flags, changes, cache, relationship privacy, corrupt/unsupported input, DTD refusal (UTF-8/16), resource limits, non-modification, CSV and local API authorization. The scanner was additionally exercised on synthetic but real DOCX/XLSX/PPTX generated with python-docx, openpyxl and python-pptx (not runtime dependencies). CI includes a Playwright browser test for the demo, language switch, synthetic package inspection, verified copy download, export, and mobile layout. Cleanup tests cover unchanged package parts, residual findings, unsupported/signature/macro refusal and digest-bound API authorization.
 
 ## Roadmap
 
 - More OOXML content coverage with explicit evidence and test fixtures.
-- File-by-file guidance and safe, opt-in cleanup with structural verification.
+- More file-by-file guidance and carefully tested opt-in remediation rules.
 - PDF privacy checks and scanned-document review.
 - A signed portable desktop distribution.
 
