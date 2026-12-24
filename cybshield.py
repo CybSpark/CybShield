@@ -26,7 +26,7 @@ from pdf_inspector import inspect_pdf
 from pii_patterns import count_units, MAX_TEXT_CHARS
 from pdf_redact import run_redaction, RedactError
 
-VERSION = "1.0.0-rc.1"
+VERSION = "1.0.0-rc.2"
 WEB = Path(__file__).parent / "web"
 MAX_FILE = 32 * 1024 * 1024
 MAX_EXPANDED = 128 * 1024 * 1024

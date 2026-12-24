@@ -36,6 +36,7 @@ try:
                 raise
             time.sleep(0.5)
     assert "<title>CybShield" in html
+    assert "1.0 RC2" in html
     assert "__TOKEN__" not in html
     for route in ["/style.css", "/app.js"]:
         with urlopen(base + route, timeout=5) as response:
@@ -49,6 +50,7 @@ try:
     request = Request(base + "/api/inspect", data=sample.getvalue(), headers={"X-CybShield-Token": token, "X-File-Name": "synthetic.xlsx"}, method="POST")
     with urlopen(request, timeout=5) as response:
         result = json.load(response)
+    assert result["version"] == "1.0.0-rc.2"
     assert any(f["code"] == "HIDDEN_SHEET" for f in result["findings"])
     assert "DEMO_PRIVATE" not in json.dumps(result)
     req = Request(base + "/api/clean", data=sample.getvalue(), headers={

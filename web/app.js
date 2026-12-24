@@ -169,7 +169,7 @@ async function cleanBatch(){
   }
   if(!entries.length){batchResult={error:t("batchNoOutput")};return}
   const success=entries.length;
-  entries.push({name:"cybshield-comparison.json",bytes:new TextEncoder().encode(JSON.stringify({version:"1.0.0-rc.1",warning:"Contains filenames and hashes; not a guarantee of safe disclosure.",files:manifest},null,2))});
+  entries.push({name:"cybshield-comparison.json",bytes:new TextEncoder().encode(JSON.stringify({version:"1.0.0-rc.2",warning:"Contains filenames and hashes; not a guarantee of safe disclosure.",files:manifest},null,2))});
   downloadBlob("cybshield-cleaned.zip",zipStore(entries));
   batchResult={success,skipped:reports.length-success};progress("batchDone");
  }catch(error){batchResult={error:error.message};progress("downloadFailed")}
@@ -297,6 +297,6 @@ if(typeof openRedact==="function"){
 $("batch-clean").addEventListener("click",()=>{if(!demo)cleanBatch()});
 document.querySelectorAll(".clean-group").forEach(n=>n.addEventListener("change",render));
 $("lang").addEventListener("click",()=>{lang=lang==="en"?"ru":"en";try{localStorage.setItem("cybshield-lang",lang)}catch{};translate()});
-$("export").addEventListener("click",()=>download(demo?"cybshield-DEMO.json":"cybshield-report.json",JSON.stringify({demo,version:"1.0.0-rc.1",reports},null,2),"application/json"));
+$("export").addEventListener("click",()=>download(demo?"cybshield-DEMO.json":"cybshield-report.json",JSON.stringify({demo,version:"1.0.0-rc.2",reports},null,2),"application/json"));
 $("csv").addEventListener("click",()=>{const rows=[["demo","file","status","code","severity","location","count","description","limitations"]];for(const r of reports){for(const f of r.findings.length?r.findings:[{}])rows.push([demo,r.name,r.status,f.code,f.severity,f.location,f.count,f.title,r.limitations.join("; ")])}download(demo?"cybshield-DEMO.csv":"cybshield-report.csv","\ufeff"+rows.map(row=>row.map(csvCell).join(",")).join("\r\n"),"text/csv")});
 translate();

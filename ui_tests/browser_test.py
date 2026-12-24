@@ -37,6 +37,7 @@ def main():
             page.goto(f"http://127.0.0.1:{server.server_port}")
             page.get_by_role("button",name="Try demo").click()
             assert page.locator("#total").inner_text()=="4"
+            assert "1.0 RC2" in page.locator(".brand").inner_text()
             assert "Synthetic demo" in page.locator("#results").inner_text()
             page.screenshot(path=str(screens/"cybshield-desktop.png"),full_page=True)
             page.locator("#lang").click()
@@ -60,6 +61,7 @@ def main():
             with page.expect_download() as d:
                 page.get_by_role("button",name="↓ JSON отчёт").click()
             assert d.value.suggested_filename=="cybshield-report.json"
+            assert json.loads(Path(d.value.path()).read_text(encoding="utf-8"))["version"]=="1.0.0-rc.2"
             page.get_by_role("button",name="Очистить список",exact=True).click()
             assert page.locator("#total").inner_text()=="0"
             # Batch cleanup, two original files with colliding base names.
@@ -79,6 +81,7 @@ def main():
                 assert set(z.namelist())=={"001_same_cleaned.xlsx","002_same_cleaned.xlsx","cybshield-comparison.json"}
                 manifest=json.loads(z.read("cybshield-comparison.json"))
                 assert len(manifest["files"])==2
+                assert manifest["version"]=="1.0.0-rc.2"
                 for item in manifest["files"]:
                     assert item["groups"]==["identity"]
                     assert item["before"]==2 and int(item["remaining"])==1

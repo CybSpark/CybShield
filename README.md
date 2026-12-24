@@ -2,7 +2,7 @@
 
 # CybShield
 
-Local document inspection, selective Office cleanup and manual raster PDF redaction. **1.0 release candidate.**
+Local document inspection, selective Office cleanup and manual raster PDF redaction. **1.0 release candidate 2 (RC2).**
 
 [English](README.md) · [Русский](README.ru.md)
 
@@ -24,7 +24,7 @@ The executable is **unsigned** and may trigger Windows SmartScreen. Verify its S
 
 ## Interface
 
-The source and synthetic [HTML demo](demo.html) use a light, task-focused document workbench. Its visual guidelines are documented in [DESIGN.md](DESIGN.md). Previously published executables may show the earlier interface.
+The source and synthetic [HTML demo](demo.html) use a light, task-focused document workbench. Its visual guidelines are documented in [DESIGN.md](DESIGN.md). RC2 brings this refreshed workbench to the standalone Windows build. The earlier RC1 release has the preceding design.
 
 ## Quick start
 
@@ -114,7 +114,7 @@ Automated tests cover hidden flags, changes, cache, relationship privacy, corrup
 
 ## Road to 1.0
 
-This release is a preview, not a certified disclosure tool. The 1.0 release candidate now includes local pattern inspection, selective/batch Office cleanup, before/after comparison, and a separate verified manual raster PDF redaction workflow. Stable 1.0 requires real-world pilot testing on non-sensitive documents, broader interoperability and security review. No automatic redaction or safety certification is claimed.
+This release is a preview, not a certified disclosure tool. The 1.0 release candidate includes local pattern inspection, selective/batch Office cleanup, before/after comparison, and a separate verified manual raster PDF redaction workflow. Stable 1.0 requires real-world pilot testing on non-sensitive documents, broader interoperability and security review. No automatic redaction or safety certification is claimed.
 
 ## Roadmap
 
@@ -127,6 +127,6 @@ No hospital records, actual personal data or production files are included.
 
 ## Screenshot
 
-Actual Chromium test screenshot containing synthetic data only.
+Actual Chromium test screenshot of the redesigned interface, captured during the RC1 redesign with synthetic data only.
 
 ![CybShield document inspection](docs/cybshield-desktop.webp)
