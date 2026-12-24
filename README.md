@@ -129,6 +129,8 @@ No hospital records, actual personal data or production files are included.
 
 ## Screenshot
 
-Actual Chromium test screenshot of the redesigned interface, captured during the RC1 redesign with synthetic data only.
+Actual RC4 Chromium acceptance screenshot (CI run 51665704875), with synthetic data only.
 
-![CybShield document inspection](docs/cybshield-desktop.webp)
+![CybShield document inspection](docs/cybshield-desktop-rc4.png)
+
+[Actual verified before/after comparison on a synthetic XLSX](docs/cybshield-cleanup-mobile-rc4.png)
