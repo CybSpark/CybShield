@@ -5,9 +5,9 @@ from collections import Counter
 import contextlib
 import io
 import logging
-import multiprocessing as mp
 import os
 from pii_patterns import count_units, MAX_TEXT_CHARS
+from worker_limits import apply_memory_cap, send_result, call_worker, WorkerError
 
 MAX_PDF_NODES = 12000
 MAX_PDF_DEPTH = 64
@@ -24,7 +24,7 @@ class LimitReached(Exception):
 
 def _scan(data):
     """Walk reachable PDF objects conservatively; return fixed labels, not values."""
-    from pypdf import PdfReader, overwrite_configuration
+    from pypdf import PdfReader, overwrite_configuration, __version__
     from pypdf.generic import ArrayObject, DictionaryObject, IndirectObject, NullObject
 
     overwrite_configuration(
@@ -41,6 +41,44 @@ def _scan(data):
         stream_parsing_work_maximum_count=100000,
         jbig2dec_binary=None,
     )
+    # The pinned parser does not retain /Prev from xref streams in its
+    # merged trailer. Observe its parsed trailer-offset hook for both forms.
+    class RevisionReader(PdfReader):
+        def __init__(self, *args, **kwargs):
+            self.trailers_observed = 0
+            self.previous_revision = False
+            self.hybrid_xref = False
+            super().__init__(*args, **kwargs)
+
+        def _get_trailer_offset(self, *, trailer, key):
+            if key == "/Prev":
+                self.trailers_observed += 1
+                if key in trailer:
+                    self.previous_revision = True
+            if key == "/XRefStm" and key in trailer:
+                # The supplemental stream may contain revision data not
+                # exposed by the merged trailer. Refuse ambiguous hybrids.
+                self.hybrid_xref = True
+            return super()._get_trailer_offset(trailer=trailer, key=key)
+
+    class WarningCounter(logging.Handler):
+        def __init__(self):
+            super().__init__(logging.WARNING)
+            self.seen = False
+
+        def emit(self, record):
+            self.seen = True  # Never retain parser message or document values.
+
+    if __version__ != "7.4.2" or not hasattr(PdfReader, "_get_trailer_offset"):
+        return [], ["PDF revision verification requires the pinned parser."], 0
+    parser_warnings = WarningCounter()
+    logger = logging.getLogger("pypdf")
+    old_level, old_propagate, old_handlers = logger.level, logger.propagate, list(logger.handlers)
+    old_disable = logging.root.manager.disable
+    logging.disable(logging.NOTSET)
+    logger.handlers = [parser_warnings]
+    logger.propagate = False
+    logger.setLevel(logging.WARNING)
     findings = Counter()
     limits = set()
     parts = 0
@@ -54,7 +92,7 @@ def _scan(data):
             findings[code, location] += count
 
     def finish():
-        return [(code, loc, count) for (code, loc), count in findings.items()], sorted(limits), parts
+        return [(code, loc, count) for (code, loc), count in findings.items()], sorted(limits | ({"PDF parser reported a structural warning; inspection incomplete."} if parser_warnings.seen else set())), parts
 
     def value(node, key):
         raw = node.get(key)
@@ -75,9 +113,15 @@ def _scan(data):
 
     try:
         # Strict parsing refuses the ambiguous cases a repair parser might accept.
-        reader = PdfReader(io.BytesIO(data), strict=True, root_object_recovery_limit=0,
+        reader = RevisionReader(io.BytesIO(data), strict=True, root_object_recovery_limit=0,
                            xref_stream_maximum_entries=MAX_PDF_NODES,
                            xref_rebuild_maximum_entries=MAX_PDF_NODES)
+        if not reader.trailers_observed:
+            limits.add("PDF revision structure could not be verified.")
+        if reader.previous_revision or "/Prev" in reader.trailer:
+            add("PDF_PREVIOUS_REVISION", "PDF trailer")
+        if reader.hybrid_xref:
+            limits.add("Hybrid PDF xref revision structure cannot be completely verified.")
         if reader.is_encrypted:
             add("PDF_ENCRYPTED", "PDF trailer")
             limits.add("Encrypted PDF: content not inspected; passwords are not accepted.")
@@ -96,8 +140,6 @@ def _scan(data):
                     add(code, "PDF document information", count)
                 if capped:
                     limits.add("PDF text limit reached; remaining patterns not inspected.")
-        if "/Prev" in reader.trailer:
-            add("PDF_PREVIOUS_REVISION", "PDF trailer")
         root = reader.root_object
         if not isinstance(root, DictionaryObject) or value(root, "/Type") != "/Catalog":
             raise ValueError("Invalid catalog")
@@ -226,20 +268,20 @@ def _scan(data):
     except Exception:
         # Parser exception strings can contain sensitive PDF values. Never expose them.
         limits.add("PDF parsing incomplete: malformed or unsupported structure, encryption or parser limit.")
+    finally:
+        logger.handlers = old_handlers
+        logger.propagate = old_propagate
+        logger.setLevel(old_level)
+        logging.disable(old_disable)
     return finish()
 
 
 def _worker(data, pipe):
-    # No parser diagnostic should contain a user's raw document text in a console/log.
-    logging.disable(logging.CRITICAL)
+    # Fixed failure message. Do not retain parser diagnostics or values.
     try:
-        try:
-            import resource
-            hard = resource.getrlimit(resource.RLIMIT_AS)[1]
-            cap = PDF_MEMORY_LIMIT if hard == resource.RLIM_INFINITY else min(PDF_MEMORY_LIMIT, hard)
-            resource.setrlimit(resource.RLIMIT_AS, (cap, hard))
-        except (ImportError, OSError, ValueError, AttributeError):
-            pass
+        if not apply_memory_cap(PDF_MEMORY_LIMIT):
+            send_result(pipe, [[], ["PDF worker memory limit unavailable; inspection refused."], 0])
+            return
         with open(os.devnull, "w") as sink, contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
             try:
                 result = _scan(data)
@@ -247,39 +289,19 @@ def _worker(data, pipe):
                 result = [], ["PDF parser unavailable. Install requirements.txt before inspecting PDF files."], 0
             except Exception:
                 result = [], ["PDF inspection could not complete within parser limits."], 0
-        try:
-            pipe.send(result)
-        except (BrokenPipeError, OSError):
-            pass  # The parent can close the pipe when the deadline expires.
+        send_result(pipe, result)
+    except (OSError, WorkerError, MemoryError):
+        pass
     finally:
         pipe.close()
 
 
 def inspect_pdf(data):
-    """Spawn a disposable worker so a slow PDF does not freeze the local inspector."""
-    ctx = mp.get_context("spawn")
-    recv, send = ctx.Pipe(duplex=False)
-    worker = ctx.Process(target=_worker, args=(data, send), daemon=True)
-    started = False
+    """Spawn a disposable worker; bound the entire result and wall time."""
     try:
-        worker.start()
-        started = True
-        send.close()
-        if recv.poll(PDF_TIMEOUT):
-            return recv.recv()
-        return [], ["PDF inspection timed out; no complete conclusion is available."], 0
-    except (OSError, EOFError, RuntimeError, ValueError):
-        return [], ["PDF inspection worker could not complete."], 0
-    finally:
-        recv.close()
-        send.close()
-        if started:
-            worker.join(timeout=0.25)
-            if worker.is_alive():
-                worker.terminate()
-                worker.join(timeout=1)
-            if worker.is_alive():
-                worker.kill()
-                worker.join(timeout=1)
-            if not worker.is_alive():
-                worker.close()
+        meta, payload = call_worker(_worker, (data,), PDF_TIMEOUT)
+        if payload or not isinstance(meta, list) or len(meta) != 3:
+            raise WorkerError("Invalid worker result.")
+        return tuple(meta)
+    except WorkerError:
+        return [], ["PDF inspection worker could not complete within limits."], 0

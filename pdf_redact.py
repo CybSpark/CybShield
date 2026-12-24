@@ -6,8 +6,8 @@ import hashlib
 import io
 import logging
 import math
-import multiprocessing as mp
 import os
+from worker_limits import apply_memory_cap, send_result, call_worker, WorkerError
 
 SCALE = 2  # 144 DPI at ordinary PDF canvas units
 MAX_PAGES = 20
@@ -178,57 +178,38 @@ def raster_redact(data,rects):
         doc.close()
 
 
-def _worker(data,mode,params,pipe):
+def _worker(data, mode, params, pipe):
     logging.disable(logging.CRITICAL)
     try:
-        try:
-            import resource
-            hard=resource.getrlimit(resource.RLIMIT_AS)[1]
-            cap=WORKER_MEMORY if hard==resource.RLIM_INFINITY else min(WORKER_MEMORY,hard)
-            resource.setrlimit(resource.RLIMIT_AS,(cap,hard))
-        except (ImportError,OSError,ValueError,AttributeError):
-            pass
+        if not apply_memory_cap(WORKER_MEMORY):
+            send_result(pipe, {"error":"PDF worker memory limit unavailable; redaction refused."})
+            return
         with open(os.devnull,"w") as sink, contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
             try:
                 if mode=="preview":
                     content,meta=preview_page(data,params)
                 else:
                     content,meta=raster_redact(data,params)
-                result=(content,meta,None)
             except RedactError as exc:
-                result=(None,None,str(exc))
+                send_result(pipe, {"error":str(exc)})
+                return
             except Exception:
-                result=(None,None,"PDF rendering or verification failed; no copy produced.")
-        try:
-            pipe.send(result)
-        except (BrokenPipeError,OSError):
-            pass
+                send_result(pipe, {"error":"PDF rendering or verification failed; no copy produced."})
+                return
+        send_result(pipe, {"meta":meta}, content)
+    except (OSError, WorkerError, MemoryError):
+        pass
     finally:
         pipe.close()
 
 
 def run_redaction(data,mode,params):
-    ctx=mp.get_context("spawn")
-    recv,send=ctx.Pipe(duplex=False)
-    worker=ctx.Process(target=_worker,args=(data,mode,params,send),daemon=True)
-    started=False
     try:
-        worker.start();started=True;send.close()
-        if recv.poll(PREVIEW_TIMEOUT if mode=="preview" else REDACT_TIMEOUT):
-            content,meta,error=recv.recv()
-            if error:
-                raise RedactError(error)
-            return content,meta
-        raise RedactError("PDF worker exceeded time limit; no copy produced.")
-    except (OSError,EOFError,RuntimeError,ValueError) as exc:
-        raise RedactError("PDF worker could not complete.") from exc
-    finally:
-        recv.close();send.close()
-        if started:
-            worker.join(timeout=.25)
-            if worker.is_alive():
-                worker.terminate();worker.join(timeout=1)
-            if worker.is_alive():
-                worker.kill();worker.join(timeout=1)
-            if not worker.is_alive():
-                worker.close()
+        meta,content=call_worker(_worker, (data,mode,params), PREVIEW_TIMEOUT if mode=="preview" else REDACT_TIMEOUT)
+        if not isinstance(meta,dict):
+            raise WorkerError("Invalid worker result.")
+        if meta.get("error"):
+            raise RedactError(meta["error"])
+        return content,meta["meta"]
+    except (WorkerError, KeyError) as exc:
+        raise RedactError("PDF worker could not complete within limits; no copy produced.") from exc

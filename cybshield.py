@@ -4,18 +4,24 @@ from __future__ import annotations
 import argparse
 from collections import Counter
 import copy
+import contextlib
 import csv
 import hashlib
 import hmac
 import io
 import json
+import os
 from pathlib import Path, PurePosixPath
 import re
 import secrets
 import socket
 import sys
 import threading
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import time
+import struct
+import unicodedata
+import zlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer as _ThreadingHTTPServer
 from urllib.parse import unquote, urlsplit
 from xml.etree import ElementTree as ET
 from xml.dom import minidom
@@ -25,14 +31,19 @@ from multiprocessing import freeze_support
 from pdf_inspector import inspect_pdf
 from pii_patterns import count_units, MAX_TEXT_CHARS
 from pdf_redact import run_redaction, RedactError
+from worker_limits import apply_memory_cap, call_worker, send_result, WorkerError
 
-VERSION = "1.0.0-rc.2"
+VERSION = "1.0.0-rc.3"
 WEB = Path(__file__).parent / "web"
 MAX_FILE = 32 * 1024 * 1024
 MAX_EXPANDED = 128 * 1024 * 1024
 MAX_XML = 8 * 1024 * 1024
 MAX_PARTS = 4096
 MAX_FINDINGS = 5000
+OFFICE_MEMORY = 1024 * 1024 * 1024
+OFFICE_INSPECT_TIMEOUT = 30
+OFFICE_CLEAN_TIMEOUT = 90
+UPLOAD_TIMEOUT = 20
 TOKEN = secrets.token_urlsafe(32)
 BOOL_TRUE = {"1", "true", "on"}
 BOOL_FALSE = {"0", "false", "off"}
@@ -95,6 +106,165 @@ class ScanError(Exception):
     """Unsupported, corrupt, or outside explicit resource limits."""
 
 
+# OOXML uses ordinary single-disk ZIP records. Validate the central directory
+# BEFORE ZipFile allocates a ZipInfo for each entry. ZIP64 and nonstandard
+# compression are unnecessary within our explicit limits and are refused.
+def canonical_part(name):
+    is_dir = name.endswith("/")
+    segments = name[:-1].split("/") if is_dir else name.split("/")
+    canonical = []
+    for segment in segments:
+        if not segment or re.search(r"%(?![0-9a-fA-F]{2})", segment):
+            raise ScanError("Noncanonical archive path.")
+        try:
+            decoded = unquote(segment, errors="strict")
+        except UnicodeError as exc:
+            raise ScanError("Unsupported archive path encoding.") from exc
+        if (decoded in {".", ".."} or decoded[-1:] in {".", " "}
+                or any(c in decoded for c in "/\\:")
+                or any(ord(c) < 32 or ord(c) == 127 for c in decoded)
+                or re.search(r"%[0-9a-fA-F]{2}", decoded)):
+            raise ScanError("Noncanonical archive path.")
+        canonical.append(unicodedata.normalize("NFC", decoded).casefold())
+    return "/".join(canonical), is_dir
+
+
+def preflight_zip(data):
+    if len(data) > MAX_FILE:
+        raise ScanError("File exceeds the compressed size limit.")
+    end = data.rfind(b"PK\x05\x06", max(0, len(data) - 65557))
+    if end < 0 or end + 22 > len(data):
+        raise ScanError("Invalid archive end record.")
+    disk, cd_disk, disk_count, count, size, offset, comment = struct.unpack_from("<4H2IH", data, end + 4)
+    if (disk or cd_disk or disk_count != count or count == 0xffff
+            or size == 0xffffffff or offset == 0xffffffff
+            or end + 22 + comment != len(data) or offset + size != end):
+        raise ScanError("Unsupported multidisk, ZIP64 or nonstandard archive structure.")
+    if not 1 <= count <= MAX_PARTS:
+        raise ScanError("Archive entry count exceeds limit.")
+    total = 0
+    pos = offset
+    records = []
+    seen = {}
+    ranges = []
+    for _ in range(count):
+        if pos + 46 > end or data[pos:pos+4] != b"PK\x01\x02":
+            raise ScanError("Invalid archive directory record.")
+        fields = struct.unpack_from("<4s6H3I5H2I", data, pos)
+        _, _, _, flags, method, _, _, crc, packed, expanded, nl, xl, cl, disk, _, _, local_offset = fields
+        next_pos = pos + 46 + nl + xl + cl
+        if next_pos > end or not nl or disk or 0xffffffff in (packed, expanded, local_offset):
+            raise ScanError("Invalid or unsupported archive directory entry.")
+        raw_name = data[pos+46:pos+46+nl]
+        try:
+            name = raw_name.decode("utf-8" if flags & 0x800 else "cp437")
+        except UnicodeError as exc:
+            raise ScanError("Unsupported archive filename encoding.") from exc
+        key, is_dir = canonical_part(name)
+        if key in seen:
+            raise ScanError("Duplicate or canonically conflicting archive names.")
+        seen[key] = is_dir
+        if flags & ~(0x800 | 0x8 | 0x6) or method not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+            raise ScanError("Encrypted or unsupported archive compression.")
+        total += expanded
+        if total > MAX_EXPANDED or (is_dir and expanded):
+            raise ScanError("Expanded package limit or nonempty directory entry.")
+        if local_offset + 30 > offset or data[local_offset:local_offset+4] != b"PK\x03\x04":
+            raise ScanError("Invalid local archive header.")
+        _, _, local_flags, local_method, _, _, local_crc, local_packed, local_expanded, local_nl, local_xl = struct.unpack_from("<4s5H3I2H", data, local_offset)
+        start = local_offset + 30 + local_nl + local_xl
+        if (local_flags != flags or local_method != method or local_nl != nl
+                or data[local_offset+30:local_offset+30+local_nl] != raw_name
+                or start + packed > offset or 0xffffffff in (local_packed, local_expanded)
+                or (not flags & 8 and (local_crc, local_packed, local_expanded) != (crc, packed, expanded))):
+            raise ScanError("Inconsistent local archive header.")
+        end_record = start + packed
+        if flags & 8:
+            # Sequential ZIP writers use an optional signed data descriptor.
+            # Require exactly one size/CRC interpretation before the next record.
+            if any(actual not in (0,expected) for actual,expected in
+                   zip((local_crc, local_packed, local_expanded),(crc,packed,expanded))):
+                raise ScanError("Inconsistent ZIP data descriptor header.")
+            matches = []
+            for skip in (0,4):
+                if skip and data[end_record:end_record+4] != b"PK\x07\x08":
+                    continue
+                if end_record+skip+12 <= offset and struct.unpack_from("<3I",data,end_record+skip) == (crc,packed,expanded):
+                    matches.append(end_record+skip+12)
+            if len(matches) != 1:
+                raise ScanError("Invalid or ambiguous ZIP data descriptor.")
+            end_record = matches[0]
+        ranges.append((local_offset, end_record))
+        records.append((name, packed, expanded, flags, method, crc, local_offset))
+        pos = next_pos
+    if pos != end:
+        raise ScanError("Archive directory count or size mismatch.")
+    ranges.sort()
+    if ranges[0][0] != 0 or any(a[1] > b[0] for a, b in zip(ranges, ranges[1:])):
+        raise ScanError("Overlapping or prefixed archive entries.")
+    for key in seen:
+        parents = key.split("/")[:-1]
+        if any(seen.get("/".join(parents[:i])) is False for i in range(1, len(parents)+1)):
+            raise ScanError("Archive file conflicts with a directory.")
+    return records
+
+
+def verify_zip_payloads(data, records):
+    # ZipExtFile may stop at a claimed uncompressed length. Verify raw
+    # streams to their real end without allocating the whole expanded part.
+    for _, packed, expanded, _, method, expected_crc, offset in records:
+        nl, xl = struct.unpack_from("<HH", data, offset + 26)
+        start = offset + 30 + nl + xl
+        size = 0
+        crc = 0
+        decoder = zlib.decompressobj(-15) if method == zipfile.ZIP_DEFLATED else None
+        def account(chunk):
+            nonlocal size, crc
+            size += len(chunk)
+            if size > expanded:
+                raise ScanError("Archive expanded-size claim is inconsistent.")
+            crc = zlib.crc32(chunk, crc)
+        for i in range(start, start + packed, 65536):
+            chunk = data[i:min(i+65536,start+packed)]
+            if decoder is None:
+                account(chunk)
+            else:
+                while chunk:
+                    before = len(chunk)
+                    result = decoder.decompress(chunk, min(1024*1024,expanded-size+1))
+                    account(result)
+                    if decoder.unused_data or (decoder.eof and min(i+65536,start+packed) < start+packed):
+                        raise ScanError("Unexpected trailing compression stream data.")
+                    chunk = decoder.unconsumed_tail
+                    if len(chunk) == before and not result:
+                        raise ScanError("Archive decoder could not make progress.")
+        if decoder is not None and not decoder.eof:
+            raise ScanError("Truncated compression stream.")
+        if size != expanded or crc != expected_crc:
+            raise ScanError("Archive payload integrity verification failed.")
+
+
+ARCHIVE_ERRORS = (zipfile.BadZipFile, RuntimeError, NotImplementedError, OSError, ValueError, EOFError, zlib.error, struct.error)
+
+
+@contextlib.contextmanager
+def checked_archive(data, *, verify_payload=True):
+    try:
+        records = preflight_zip(data)
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            actual = [(i.orig_filename, i.compress_size, i.file_size, i.flag_bits, i.compress_type, i.CRC, i.header_offset)
+                      for i in archive.infolist()]
+            if actual != records:
+                raise ScanError("Archive directory interpretation mismatch.")
+            # Check every payload's CRC/decoder in bounded chunks (not its contents).
+            # This also refuses corruption in media or other otherwise uninspected parts.
+            if verify_payload:
+                verify_zip_payloads(data, records)
+            yield archive
+    except ARCHIVE_ERRORS as exc:
+        raise ScanError("Cannot safely read Office ZIP package (unsupported, corrupted or encrypted).") from exc
+
+
 def local(name):
     return name.rsplit("}", 1)[-1]
 
@@ -146,7 +316,7 @@ def file_name(name):
 
 def classify_part(name):
     lower = name.lower()
-    if name.startswith("_xmlsignatures/"):
+    if lower.startswith("_xmlsignatures/"):
         return "SIGNATURE"
     if re.match(r"^(word|xl|ppt)/(?:embeddings|activex)/", lower):
         return "EMBEDDED"
@@ -154,7 +324,7 @@ def classify_part(name):
         return "MEDIA"
     if "vbaproject.bin" in lower:
         return "VBA"
-    if name.startswith("customXml/") and not name.endswith(".rels"):
+    if lower.startswith("customxml/") and not lower.endswith(".rels"):
         return "CUSTOM_XML"
     if re.match(r"^(word/comments[^/]*|xl/(?:comments[^/]*|threadedComments/[^/]+)|ppt/comments/[^/]+)\.xml$", name, flags=re.I):
         return "COMMENT_PART"
@@ -170,10 +340,11 @@ def classify_part(name):
 
 def text_part(name):
     """Explicit supported text parts; no arbitrary embedded content or links."""
-    return bool(name in {"docProps/core.xml", "docProps/app.xml", "docProps/custom.xml", "xl/sharedStrings.xml"}
+    name = name.lower()
+    return bool(name in {"docprops/core.xml", "docprops/app.xml", "docprops/custom.xml", "xl/sharedstrings.xml"}
                 or re.fullmatch(r"word/(?:document|header\d+|footer\d+|footnotes|endnotes|comments[^/]*)\.xml", name)
-                or re.fullmatch(r"xl/(?:worksheets/sheet\d+|comments[^/]*|threadedComments/[^/]+)\.xml", name)
-                or re.fullmatch(r"ppt/(?:slides/slide\d+|notesSlides/notesSlide\d+|comments/[^/]+)\.xml", name))
+                or re.fullmatch(r"xl/(?:worksheets/sheet\d+|comments[^/]*|threadedcomments/[^/]+)\.xml", name)
+                or re.fullmatch(r"ppt/(?:slides/slide\d+|notesslides/notesslide\d+|comments/[^/]+)\.xml", name))
 
 
 def unit_runs(node, accepted, stop):
@@ -191,7 +362,8 @@ def unit_runs(node, accepted, stop):
 
 def text_units(root, name):
     """Independent paragraphs/cells/properties; join split runs inside one unit."""
-    if name.startswith("docProps/"):
+    name = name.lower()
+    if name.startswith("docprops/"):
         for node in root.iter():
             if len(node)==0 and node.text:
                 yield node.text
@@ -204,7 +376,7 @@ def text_units(root, name):
             elif local(node.tag) in {"comment", "cm"}:
                 yield from unit_runs(node, {"text"},{"comment","cm","p"})
         return
-    if name == "xl/sharedStrings.xml":
+    if name == "xl/sharedstrings.xml":
         for node in root.iter():
             if local(node.tag) == "si":
                 yield "".join(unit_runs(node, {"t"},{"si"}))
@@ -274,34 +446,23 @@ def inspect_bytes(data, name):
         result["parts_inspected"] = parts
         return finish()
     try:
-        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        with checked_archive(data) as archive:
             parts = [i for i in archive.infolist() if not i.is_dir()]
-            names = [i.filename for i in parts]
-            if len(parts) > MAX_PARTS:
-                raise ScanError("Too many package parts.")
-            if len(set(names)) != len(names):
-                raise ScanError("Duplicate archive part names.")
-            if sum(i.file_size for i in parts) > MAX_EXPANDED:
-                raise ScanError("Expanded package exceeds the size limit.")
-            if any(i.flag_bits & 1 for i in parts):
-                raise ScanError("Encrypted ZIP parts are unsupported.")
-            if any(i.filename.startswith("/") or "\\" in i.filename or ".." in PurePosixPath(i.filename).parts for i in parts):
-                raise ScanError("Unusual archive paths; inspection refused.")
-            known = {i.filename: i for i in parts}
-            if "[Content_Types].xml" not in known or main not in known:
+            known = {canonical_part(i.filename)[0]: i for i in parts}
+            if "[content_types].xml" not in known or main not in known:
                 raise ScanError("Office package is missing expected main parts.")
             if ext in {".docm", ".xlsm", ".pptm"}:
                 add("VBA", "File format")
             for part in parts:
-                n = part.filename
+                n = canonical_part(part.filename)[0]
                 label = classify_part(n)
                 # Location is bounded, escaped by the UI and never dereferenced.
-                loc = n[:180]
+                loc = part.filename[:180]
                 if label:
                     add(label, loc)
-                is_xml = n == "[Content_Types].xml" or n.endswith((".xml", ".rels"))
-                relevant = (n == "[Content_Types].xml" or n.endswith(".rels") or
-                    n in {"docProps/core.xml", "docProps/app.xml", "docProps/custom.xml", "word/styles.xml", main} or
+                is_xml = n == "[content_types].xml" or n.endswith((".xml", ".rels"))
+                relevant = (n == "[content_types].xml" or n.endswith(".rels") or
+                    n in {"docprops/core.xml", "docprops/app.xml", "docprops/custom.xml", "word/styles.xml", main} or
                     re.fullmatch(r"word/(?:header\d+|footer\d+|footnotes|endnotes)\.xml", n) or
                     re.fullmatch(r"xl/worksheets/sheet\d+\.xml", n) or
                     re.fullmatch(r"ppt/slides/slide\d+\.xml", n) or text_part(n))
@@ -314,7 +475,7 @@ def inspect_bytes(data, name):
                     with archive.open(part) as f:
                         blob = f.read(MAX_XML + 1)
                     root = xml(blob)
-                except (ScanError, zipfile.BadZipFile, RuntimeError, NotImplementedError, OSError):
+                except (ScanError, *ARCHIVE_ERRORS):
                     limits.add("One or more required XML parts could not be inspected.")
                     continue
                 result["parts_inspected"] += 1
@@ -330,7 +491,7 @@ def inspect_bytes(data, name):
                         text_limit=True
                         limits.add("Pattern inspection text limit reached; remaining text not inspected.")
                 nodes = list(root.iter())
-                if n == "[Content_Types].xml":
+                if n == "[content_types].xml":
                     if local(root.tag) != "Types":
                         limits.add("Unexpected package content-type manifest.")
                     for node in nodes:
@@ -342,12 +503,12 @@ def inspect_bytes(data, name):
                         if local(node.tag) == "Relationship" and str(attr(node, "TargetMode", "")).lower() == "external":
                             kind = str(attr(node, "Type", "")).lower()
                             add("EXTERNAL_HYPERLINK" if kind.endswith("/hyperlink") else "EXTERNAL_REL", loc)
-                elif n in {"docProps/core.xml", "docProps/app.xml"}:
+                elif n in {"docprops/core.xml", "docprops/app.xml"}:
                     for node in nodes:
                         field = local(node.tag)
                         if field in {"creator", "lastModifiedBy", "company", "Company", "Manager", "title", "subject", "description", "keywords", "lastPrinted", "template", "Template"} and (node.text or "").strip():
                             add("AUTHOR", loc)
-                elif n == "docProps/custom.xml":
+                elif n == "docprops/custom.xml":
                     add("CUSTOM_PROPERTIES", loc, sum(local(node.tag) == "property" for node in nodes))
                 elif family == "Word":
                     for node in nodes:
@@ -368,7 +529,7 @@ def inspect_bytes(data, name):
                 elif family == "PowerPoint" and re.fullmatch(r"ppt/slides/slide\d+\.xml", n):
                     if str(attr(root, "show", "")).lower() in BOOL_FALSE:
                         add("HIDDEN_SLIDE", loc)
-    except (ScanError, zipfile.BadZipFile, RuntimeError, NotImplementedError, OSError) as exc:
+    except (ScanError, *ARCHIVE_ERRORS) as exc:
         limits.add(str(exc) if isinstance(exc, ScanError) else "Cannot read Office ZIP package (unsupported, corrupted or encrypted).")
     return finish()
 
@@ -455,20 +616,15 @@ def clean_metadata(data, name, groups=None):
     edits = {}
     removed = 0
     try:
-        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        with checked_archive(data, verify_payload=False) as archive:
             parts = archive.infolist()
-            if (len(parts) > MAX_PARTS
-                    or len({i.filename.casefold() for i in parts}) != len(parts)
-                    or sum(i.file_size for i in parts) > MAX_EXPANDED
-                    or any(i.flag_bits & 1 or (i.is_dir() and i.file_size) for i in parts)
-                    or any(i.filename.startswith("/") or "\\" in i.filename or ".." in PurePosixPath(i.filename).parts for i in parts)):
-                raise ScanError("Unsupported package part count or duplicate names.")
             # Detect signature and VBA indicators even if placed at an unusual path.
             for part in parts:
                 n = part.filename
-                if n.lower().startswith("_xmlsignatures/") or "vbaproject" in n.lower():
+                canonical = canonical_part(n)[0]
+                if canonical.startswith("_xmlsignatures/") or "vbaproject" in canonical:
                     raise ScanError("Signed or macro-enabled documents are not modified.")
-                if n == "[Content_Types].xml" or n.lower().endswith(".rels"):
+                if canonical == "[content_types].xml" or canonical.endswith(".rels"):
                     if part.file_size > MAX_XML:
                         raise ScanError("Package relationship or manifest exceeds limit.")
                     for node in xml(archive.read(part)).iter():
@@ -495,14 +651,14 @@ def clean_metadata(data, name, groups=None):
             result = out.getvalue()
             if len(result) > MAX_FILE:
                 raise ScanError("Cleaned package exceeds the compressed size limit.")
-            with zipfile.ZipFile(io.BytesIO(result)) as verified:
+            with checked_archive(result, verify_payload=False) as verified:
                 if [i.filename for i in verified.infolist()] != [i.filename for i in parts]:
                     raise ScanError("Output package part verification failed.")
                 for part in parts:
                     expected = edits[part.filename] if part.filename in edits else archive.read(part)
                     if verified.read(part.filename) != expected:
                         raise ScanError("Output package part verification failed.")
-    except (zipfile.BadZipFile, RuntimeError, NotImplementedError, OSError, ValueError) as exc:
+    except ARCHIVE_ERRORS as exc:
         raise ScanError("Cannot safely create the cleaned Office package.") from exc
     after = inspect_bytes(result, name)
     def counts(report):
@@ -519,6 +675,76 @@ def clean_metadata(data, name, groups=None):
     return result, removed, after
 
 
+def incomplete_document(data, name, reason):
+    basename = file_name(name)
+    return {"name":basename, "format":FORMATS.get(Path(basename).suffix.lower(), ("Unknown", ""))[0],
+            "bytes":len(data), "sha256":hashlib.sha256(data).hexdigest(),
+            "version":VERSION, "status":"incomplete", "findings":[],
+            "limitations":[reason], "parts_inspected":0}
+
+
+def _office_worker(data, name, mode, groups, pipe):
+    try:
+        if not apply_memory_cap(OFFICE_MEMORY):
+            send_result(pipe, {"error":"Office worker memory limit unavailable; inspection refused."})
+            return
+        with open(os.devnull,"w") as sink, contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
+            if mode == "inspect":
+                report = inspect_bytes(data, name)
+                send_result(pipe, {"report":report})
+            else:
+                try:
+                    content, removed, report = clean_metadata(data, name, groups)
+                except ScanError as exc:
+                    send_result(pipe, {"error":str(exc)})
+                    return
+                send_result(pipe, {"removed":removed, "report":report}, content)
+    except (OSError, WorkerError, MemoryError):
+        pass
+    except Exception:
+        try:
+            send_result(pipe, {"error":"Office document worker could not complete within limits."})
+        except (OSError, WorkerError, MemoryError):
+            pass
+    finally:
+        pipe.close()
+
+
+def inspect_document(data, name):
+    """Public document boundary; Office parsing runs in a bounded worker."""
+    ext = Path(file_name(name)).suffix.lower()
+    if ext not in FORMATS or ext == ".pdf" or len(data) > MAX_FILE:
+        return inspect_bytes(data, name)
+    try:
+        meta, payload = call_worker(_office_worker, (data,name,"inspect",None), OFFICE_INSPECT_TIMEOUT)
+        if payload or not isinstance(meta,dict):
+            raise WorkerError("Invalid Office worker result.")
+        if meta.get("error"):
+            return incomplete_document(data,name,meta["error"])
+        return meta["report"]
+    except (WorkerError, KeyError):
+        return incomplete_document(data,name,"Office inspection worker could not complete within limits.")
+
+
+def clean_document(data, name, groups=None):
+    """Public cleanup boundary; all rewriting and verification occur in worker."""
+    if Path(file_name(name)).suffix.lower() not in {".docx",".xlsx",".pptx"}:
+        raise ScanError("Cleanup is available only for DOCX, XLSX or PPTX; PDF is read-only.")
+    if len(data) > MAX_FILE:
+        raise ScanError("File exceeds the compressed size limit.")
+    try:
+        meta, payload = call_worker(_office_worker, (data,name,"clean",groups), OFFICE_CLEAN_TIMEOUT)
+        if not isinstance(meta,dict):
+            raise WorkerError("Invalid Office worker result.")
+        if meta.get("error"):
+            raise ScanError(meta["error"])
+        if not payload or meta["report"]["sha256"] != hashlib.sha256(payload).hexdigest():
+            raise WorkerError("Output digest verification failed.")
+        return payload,meta["removed"],meta["report"]
+    except (WorkerError, KeyError) as exc:
+        raise ScanError("Office cleanup worker could not complete within limits; no copy produced.") from exc
+
+
 def inspect_path(path):
     p = Path(path)
     try:
@@ -527,7 +753,7 @@ def inspect_path(path):
         if len(data) > MAX_FILE:
             return {"name": p.name, "format": "Unknown", "bytes": p.stat().st_size, "sha256": None, "version": VERSION,
                     "status": "incomplete", "findings": [], "limitations": ["File exceeds the compressed size limit."], "parts_inspected": 0}
-        return inspect_bytes(data, p.name)
+        return inspect_document(data, p.name)
     except OSError:
         return {"name": p.name, "format": "Unknown", "bytes": None, "sha256": None, "version": VERSION,
                 "status": "incomplete", "findings": [], "limitations": ["Cannot read file."], "parts_inspected": 0}
@@ -538,12 +764,36 @@ def make_csv(reports):
     writer = csv.writer(out)
     writer.writerow(["file", "status", "code", "severity", "location", "count", "description", "limitations"])
     def safe(v):
-        return "'" + v if isinstance(v, str) and v.lstrip().startswith(("=", "+", "-", "@", "\t", "\r", "\n")) else v
+        return "'" + v if isinstance(v, str) and (v.startswith(("\t", "\r", "\n")) or v.lstrip().startswith(("=", "+", "-", "@"))) else v
     for report in reports:
         for f in report["findings"] or [{}]:
             writer.writerow([safe(v) for v in [report["name"], report["status"], f.get("code"), f.get("severity"),
                 f.get("location"), f.get("count"), f.get("title"), "; ".join(report["limitations"])]])
     return out.getvalue()
+
+
+class ThreadingHTTPServer(_ThreadingHTTPServer):
+    request_queue_size = 8
+
+    def __init__(self, address, handler):
+        self.connection_slots = threading.BoundedSemaphore(12)
+        super().__init__(address, handler)
+
+    def process_request(self, request, client_address):
+        if not self.connection_slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self.connection_slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.connection_slots.release()
 
 
 class App(BaseHTTPRequestHandler):
@@ -598,12 +848,25 @@ class App(BaseHTTPRequestHandler):
         if not self.server.slots.acquire(blocking=False):
             return self.json(429, {"error": "Scanner busy; try again."})
         try:
-            data = self.rfile.read(length)
+            deadline = time.monotonic() + UPLOAD_TIMEOUT
+            body = bytearray()
+            while len(body) < length:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise socket.timeout("Upload deadline exceeded.")
+                self.connection.settimeout(remaining)
+                chunk = self.rfile.read1(min(65536, length-len(body)))
+                if not chunk:
+                    break
+                body.extend(chunk)
+            self.connection.settimeout(20)
+            data = bytes(body)
+            del body
             if len(data) != length:
                 return self.json(400, {"error": "Incomplete data."})
             name = unquote(self.headers.get("X-File-Name", "document"))
             if route == "/api/inspect":
-                return self.json(200, inspect_bytes(data, name))
+                return self.json(200, inspect_document(data, name))
             if not hmac.compare_digest(self.headers.get("X-CybShield-SHA256", ""), hashlib.sha256(data).hexdigest()):
                 return self.json(409, {"error": "Source file changed; inspect it again."})
             if route.startswith("/api/pdf/"):
@@ -633,7 +896,7 @@ class App(BaseHTTPRequestHandler):
             try:
                 selected = self.headers.get("X-CybShield-Clean-Groups")
                 groups = set(selected.split(",")) if selected is not None else None
-                cleaned, removed, after = clean_metadata(data, name, groups)
+                cleaned, removed, after = clean_document(data, name, groups)
             except ScanError as exc:
                 return self.json(422, {"error": str(exc)})
             return self.output(200, cleaned, "application/octet-stream", {

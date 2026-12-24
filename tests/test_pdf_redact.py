@@ -10,6 +10,7 @@ from urllib.error import HTTPError
 from PIL import Image,ImageDraw
 from pypdf import PdfReader
 from pdf_fixture import MAIL,text_pdf,synthetic_pdf
+from test_audit_regressions import incremental_pdf, classic_incremental_pdf
 from pdf_redact import preview_page,raster_redact,RedactError
 from cybshield import App,ThreadingHTTPServer,TOKEN
 
@@ -82,6 +83,10 @@ class RasterRedactionTest(unittest.TestCase):
                 ("/api/pdf/redact",data,{"X-CybShield-Rectangles":json.dumps([RECT])},TOKEN,422),
                 ("/api/pdf/preview",synthetic_pdf(),{"X-CybShield-Page":"0"},TOKEN,422),
                 ("/api/pdf/preview",synthetic_pdf(encrypted=True),{"X-CybShield-Page":"0"},TOKEN,422),
+                ("/api/pdf/preview",incremental_pdf(),{"X-CybShield-Page":"0"},TOKEN,422),
+                ("/api/pdf/redact",incremental_pdf(),{"X-CybShield-Rectangles":json.dumps([[0,0,0,5,5]]),"X-CybShield-Review-Confirmed":"yes"},TOKEN,422),
+                ("/api/pdf/preview",classic_incremental_pdf(),{"X-CybShield-Page":"0"},TOKEN,422),
+                ("/api/pdf/redact",classic_incremental_pdf(),{"X-CybShield-Rectangles":json.dumps([[0,0,0,5,5]]),"X-CybShield-Review-Confirmed":"yes"},TOKEN,422),
                 ("/api/pdf/preview",data,{"X-CybShield-Page":"0"},"bad",403),
             ]:
                 with self.assertRaises(HTTPError) as err:

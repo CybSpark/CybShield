@@ -2,7 +2,7 @@
 
 # CybShield
 
-Local document inspection, selective Office cleanup and manual raster PDF redaction. **1.0 release candidate 2 (RC2).**
+Local document inspection, selective Office cleanup and manual raster PDF redaction. **1.0 release candidate 3 (RC3).**
 
 [English](README.md) · [Русский](README.ru.md)
 
@@ -24,7 +24,7 @@ The executable is **unsigned** and may trigger Windows SmartScreen. Verify its S
 
 ## Interface
 
-The source and synthetic [HTML demo](demo.html) use a light, task-focused document workbench. Its visual guidelines are documented in [DESIGN.md](DESIGN.md). RC2 brings this refreshed workbench to the standalone Windows build. The earlier RC1 release has the preceding design.
+The source and synthetic [HTML demo](demo.html) use a light, task-focused document workbench. Its visual guidelines are documented in [DESIGN.md](DESIGN.md). RC3 retains the RC2 workbench and strengthens archive validation, PDF revision checks and the bounded worker processes used by the standalone build.
 
 ## Quick start
 
@@ -81,7 +81,7 @@ The report provides package locations or PDF structural object numbers and count
 
 A supported PDF is parsed in a disposable local process using strict parsing. The scanner follows reachable structural dictionaries/arrays, counts the indicated structures, and omits actual metadata, annotation/field text, attachment names and contents, and link destinations. It also checks selected patterns in extractable, bounded page text. It does not render PDFs, execute actions, fetch URLs, extract attachments, scan malware, OCR, inspect all text, reconstruct earlier revisions or verify signatures. Counts refer to structural indicators; one file or form may produce several related indicators. The inspector does not change sources. The separate manual raster redaction workflow below is optional; automatic PDF text replacement and OCR are not available. Review findings in an approved workflow.
 
-The PDF input limit is 32 MiB. A maximum of 12,000 traversed entries / 64 levels and 4,000 PDF finding locations is enforced, along with bounded parser stream and collection settings, a 15-second worker response deadline and an address-space cap on supporting POSIX systems. The Windows worker has parser, traversal and time limits but no operating-system memory sandbox. Malformed, encrypted, timed-out, unsupported or limit-exceeded files are marked incomplete, not cleared for sharing.
+The PDF input limit is 32 MiB. A maximum of 12,000 traversed entries / 64 levels and 4,000 PDF finding locations is enforced, along with bounded parser stream and collection settings, a 15-second complete-response deadline, and a 768 MiB worker memory limit. The pinned parser observes parsed /Prev indicators in both classic xref tables and streams; hybrid xref structures and parser warnings are conservatively marked incomplete. Prior revision content is never reconstructed. Malformed, encrypted, timed-out, unsupported or limit-exceeded files are marked incomplete, not cleared for sharing.
 
 ## Manual PDF redaction (image-only copy)
 
@@ -91,15 +91,16 @@ The PDF input limit is 32 MiB. A maximum of 12,000 traversed entries / 64 levels
 
 PDFium renders each page at 144 DPI at normal PDF canvas sizes, ignoring annotations and interactive form rendering. The selected pixels are replaced by black pixels in memory. A fresh PDF is built from losslessly embedded RGB page images only; source page objects, text layer, links, notes, attachments, metadata, revisions and interactive elements are not copied. The output is independently reparsed: one image and one known drawing command per page, no text layer or extra document structures, exact image pixel hash verification. The browser verifies the output SHA-256. **This is not a guarantee of anonymization: every unmarked visible pixel remains and may be OCR-readable.** Review the downloaded copy manually. The conversion discards text search, accessibility, links, forms and annotations and can decrease visual resolution. It does not preserve or validate digital signatures.
 
-Limits: 1–20 pages, 5 million pixels per page, 40 million total pixels, up to 200 marked areas and 32 MiB output. Page preview and redaction operate in disposable local workers, with time limits and supported POSIX address-space caps. Windows has no OS memory sandbox. Incomplete, signed, encrypted, layered, interactive/action-bearing or incremental-revision PDFs are refused conservatively; original files remain unchanged. Ordinary annotations/links are not rendered or retained. The demo has no real-file upload or editing.
+Limits: 1–20 pages, 5 million pixels per page, 40 million total pixels, up to 200 marked areas and 32 MiB output. Page preview and redaction operate in disposable local workers, with 20-second preview and 55-second redaction complete-response deadlines and a 1 GiB worker memory limit. Incomplete, signed, encrypted, layered, interactive/action-bearing or incremental-revision PDFs are refused conservatively; original files remain unchanged. Ordinary annotations/links are not rendered or retained. The demo has no real-file upload or editing.
 
 ## Privacy and security
 
 - Inspection uses read-only ZIP/XML or PDF structure parsing. Optional Office cleanup rewrites only selected descriptive metadata; manual PDF editing creates a completely new image-only copy. No Office app launch, macro execution or relationship dereferencing.
 - No network lookups, telemetry, external services, uploaded file persistence or unattended cleanup.
-- The web interface binds only to 127.0.0.1. Host checks, per-run mutation token, strict CSP, and bounded simultaneous scans help protect the local endpoint. Not suitable for public or multi-user deployment.
-- File limit 32 MiB, expanded package limit 128 MiB, 4,096 parts, inspected XML part limit 8 MiB. Duplicate/path-traversal archive entries, encrypted parts, XML DTDs/entities, malformed required XML, and limit violations are refused or marked incomplete.
-- JSON and CSV reports include filenames, internal package locations, and counts; JSON also includes file SHA-256. Review them before sharing. They may still reveal identifying metadata such as filenames. CSV guards against common formula-injection prefixes.
+- The web interface binds only to 127.0.0.1. Host checks, per-run mutation token, strict CSP, a bounded 12-connection pool, two processing slots, and a 20-second complete request-body deadline help protect the local endpoint. Not suitable for public or multi-user deployment.
+- File limit 32 MiB, expanded package limit 128 MiB, 4,096 total ZIP entries (including directories), inspected XML part limit 8 MiB. Bounded central/local ZIP records and canonical names are checked before allocating archive entries. Payloads are verified to their declared size and CRC, without interpreting embedded contents. Conflicting or noncanonical names, encrypted/unsupported compression, malformed streams, multi-disk/ZIP64 packages, XML DTDs/entities and limit violations are refused or marked incomplete. Office inspection and cleanup run in disposable 1 GiB workers with complete-response deadlines of 30 and 90 seconds respectively.
+- Before parsing/rendering, workers require a verified memory cap: POSIX address-space limit or Windows per-process committed-memory Job Object. If the OS cannot apply the cap (for example, a restrictive parent Job Object), inspection is incomplete and copy generation is refused. Worker results use bounded JSON/bytes IPC, with termination on timeout (brief teardown grace may follow). These protections are not a privilege, native-code, filesystem or network sandbox; process permissions remain those of the user.
+- JSON and CSV reports include filenames, internal package locations, and counts; JSON also includes file SHA-256. Review them before sharing. They may still reveal identifying metadata such as filenames. CSV guards common formula-injection and raw tab/CR/LF prefixes in both CLI and browser exports.
 
 **Important:** this is a structural preflight, not a complete PII detector, malware scanner, signature validator or certification of safe disclosure. It does not read all text, inspect embedded images/EXIF, nested files, external destinations, prior PDF revisions or every possible OOXML/PDF variation. Unsupported or incomplete inspection must not be interpreted as clean. No finding does not guarantee safety. Use an approved manual review workflow for sensitive documents.
 
@@ -110,7 +111,7 @@ python -m unittest discover -s tests -v
 node --check web/app.js
 ```
 
-Automated tests cover hidden flags, changes, cache, relationship privacy, corrupt/unsupported input, DTD refusal (UTF-8/16), resource limits, non-modification, CSV and local API authorization. The scanner was additionally exercised on synthetic but real DOCX/XLSX/PPTX generated with python-docx, openpyxl and python-pptx (not runtime dependencies). CI includes a Playwright browser test for the demo, language switch, synthetic Office/PDF uploads, verified Office copy download, report export, and mobile layout. PDF tests cover fixed-label indicators, absence of private sentinel values, unchanged source, read-only cleanup refusal, encrypted and malformed inputs, and timeout/structure limits. Cleanup tests cover unchanged package parts, residual findings, unsupported/signature/macro refusal and digest-bound API authorization. Raster redaction tests independently compare source preview and exact output pixels, test output structure without text or original objects, validate coordinate limits, endpoint authorization, review confirmation and refusal conditions; browser tests select regions and download copies, and the actual Windows EXE is smoke-tested.
+Automated tests additionally check all ZIP entries, malformed compression, canonical names, both PDF xref revision forms, hybrid ambiguity, parser warnings, worker timeouts, and batch continuation. Tests cover hidden flags, changes, cache, relationship privacy, corrupt/unsupported input, DTD refusal (UTF-8/16), resource limits, non-modification, CSV and local API authorization. The scanner was additionally exercised on synthetic but real DOCX/XLSX/PPTX generated with python-docx, openpyxl and python-pptx (not runtime dependencies). CI includes a Playwright browser test for the demo, language switch, synthetic Office/PDF uploads, verified Office copy download, report export, and mobile layout. PDF tests cover fixed-label indicators, absence of private sentinel values, unchanged source, read-only cleanup refusal, encrypted and malformed inputs, and timeout/structure limits. Cleanup tests cover unchanged package parts, residual findings, unsupported/signature/macro refusal and digest-bound API authorization. Raster redaction tests independently compare source preview and exact output pixels, test output structure without text or original objects, validate coordinate limits, endpoint authorization, review confirmation and refusal conditions; browser tests select regions and download copies, and the actual Windows EXE is smoke-tested.
 
 ## Road to 1.0
 
