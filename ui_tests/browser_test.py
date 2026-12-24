@@ -56,7 +56,7 @@ def main():
             with page.expect_download() as d:
                 page.get_by_role("button",name="↓ JSON отчёт").click()
             assert d.value.suggested_filename=="cybshield-report.json"
-            page.get_by_role("button",name="Очистить").click()
+            page.get_by_role("button",name="Очистить список",exact=True).click()
             assert page.locator("#total").inner_text()=="0"
             assert not errors,errors
             offline=b.new_page(viewport={"width":1440,"height":920})
