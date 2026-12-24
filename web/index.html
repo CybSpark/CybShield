@@ -1,25 +1,112 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="cybshield-token" content="__TOKEN__">
-<title>CybShield • Document privacy preflight</title>
-<link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="cybshield-token" content="__TOKEN__">
+  <title>CybShield · Document inspection</title>
+  <link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script>
 </head>
 <body>
-<div class="layout">
-<aside><div class="brand"><div class="logo">⬡</div><div><b>Cyb<span>Shield</span></b><small>by CybSpark</small></div></div><div class="section-label" data-key="workspace">WORKSPACE</div><div class="nav"><span>◈</span> <span data-key="audit">Document audit</span></div><div class="aside-card"><div class="indicator"></div><strong data-key="local">Local processing</strong><p data-key="localDetail">No external upload. Originals untouched.</p></div><footer>V1.0.0 RC1 · PREVIEW</footer></aside>
-<main>
-<header><div class="crumb">CYBSHIELD / <span data-key="audit">Document audit</span></div><div class="header-right"><span class="local"><i></i><span data-key="offline">Local only</span></span><button id="lang" class="secondary">RU</button></div></header>
-<section class="hero"><div><div class="eyebrow">◈ <span data-key="preflight">PRIVACY PREFLIGHT</span></div><h1 data-key="hero">Know what you share.</h1><p data-key="intro">Look beyond the visible page. Inspect Office and PDF files for hidden data before sending them.</p></div><div class="mark">🛡</div></section>
-<section class="panel input-panel"><div id="drop" tabindex="0" role="button" aria-label="Select Office or PDF documents">
-<div class="upload-icon">↑</div><h2 data-key="drop">Drop Office or PDF files here</h2><p data-key="formats">DOCX · DOCM · XLSX · XLSM · PPTX · PPTM · PDF</p><button id="choose" type="button" class="primary" data-key="choose">Choose files</button><input id="files" type="file" accept=".docx,.docm,.xlsx,.xlsm,.pptx,.pptm,.pdf" multiple hidden><small data-key="limit">Up to 50 files per batch, 32 MiB each</small>
-</div><div class="input-footer"><span id="progress" role="status" aria-live="polite" data-key="waiting">Ready for inspection</span><button id="demo" class="secondary" data-key="demo">Try demo</button></div></section>
-<section class="metrics"><article><div data-key="files">Files inspected</div><b id="total">0</b><small data-key="batch">Current session</small></article><article class="high"><div><i></i><span data-key="high">High priority</span></div><b id="high">0</b><small data-key="findingTypes">Finding locations</small></article><article class="review"><div><i></i><span data-key="review">Review</span></div><b id="review">0</b><small data-key="reviewNote">Verify before sending</small></article><article class="unknown"><div><i></i><span data-key="incomplete">Incomplete</span></div><b id="incomplete">0</b><small data-key="incompleteNote">Unsupported or unreadable</small></article></section>
-<section id="clean-panel" class="panel clean-panel" hidden><div class="result-head"><div><h2 data-key="cleanOptions">Selective cleanup</h2><p data-key="cleanOptionsDetail">Choose standard metadata fields for cleaned copies. The original files stay untouched.</p></div><button id="batch-clean" class="primary" data-key="batchClean" disabled>Clean supported files to ZIP</button></div><fieldset><legend data-key="groupsLegend">Metadata to remove</legend><label><input type="checkbox" class="clean-group" value="identity" checked> <span data-key="groupIdentity">Author and editor</span></label><label><input type="checkbox" class="clean-group" value="description" checked> <span data-key="groupDescription">Title and description</span></label><label><input type="checkbox" class="clean-group" value="organization" checked> <span data-key="groupOrganization">Company and template</span></label><label><input type="checkbox" class="clean-group" value="printing" checked> <span data-key="groupPrinting">Last print date</span></label></fieldset><small id="batch-count"></small><p id="batch-result" role="status" aria-live="polite"></p></section>
-<section class="panel results"><div class="result-head"><div><h2 data-key="results">Inspection results</h2><p data-key="resultsDetail">Counts and locations only. Sensitive values are not copied into reports.</p><p id="pii-summary" class="pii-summary"></p></div><div class="toolbar"><button id="export" class="secondary" disabled data-key="export">↓ JSON report</button><button id="csv" class="secondary" disabled data-key="csv">↓ CSV</button><button id="clear" class="secondary" disabled data-key="clear">Clear results</button></div></div><div id="empty" class="empty"><div>◈</div><p data-key="empty">Add documents or try the synthetic demo.</p></div><div id="results"></div></section>
-<section class="warning"><b>ⓘ <span data-key="notice">Not a safety guarantee.</span></b><p data-key="noticeText">CybShield checks Office/PDF structure and selected text patterns. It can remove selected Office metadata from a copy. PDF redaction and OCR are unavailable. Review remaining findings and the cleaned copy before sharing.</p></section>
-<div class="bottom">CYBSPARK / CYBSHIELD <span>•</span> <span data-key="privacy">No telemetry · Original files untouched</span></div>
-<dialog id="redact-dialog" aria-labelledby="redact-heading"><div class="redact-header"><div><h2 id="redact-heading" data-key="redactTitle">Manual PDF redaction</h2><p data-key="redactWarning">Creates a separate image-only PDF. Selected pixels are replaced; searchable text, links, forms and annotations are discarded. Review all pages; unmarked visible pixels remain.</p></div><button id="redact-close" class="secondary" data-key="closeEditor">Close</button></div><div class="redact-nav"><button id="redact-prev" class="secondary" data-key="prevPage">Previous</button><b id="redact-page"></b><button id="redact-next" class="secondary" data-key="nextPage">Next</button><button id="redact-undo" class="secondary" data-key="undoRect">Undo last</button><button id="redact-clear" class="secondary" data-key="clearPage">Clear marks on page</button></div><p data-key="redactHow" class="redact-instructions">Drag over sensitive text or images. Black regions are the pixels that will be replaced in the copy.</p><div class="canvas-wrap"><canvas id="redact-canvas" aria-label="PDF page preview and redaction areas"></canvas></div><p id="redact-status" role="status" aria-live="polite"></p><label class="redact-confirm"><input id="redact-confirm" type="checkbox"> <span data-key="confirmRedaction">I reviewed all pages, checked all marked areas, and understand the output contains only raster images.</span></label><div class="redact-footer"><button id="redact-download" class="primary" data-key="redactDownload" disabled>Download redacted raster copy</button></div></dialog>
-</main></div>
-</body></html>
+  <header class="app-bar">
+    <div class="app-bar-inner">
+      <div class="brand"><b>CybShield</b><span>1.0 RC1</span></div>
+      <div class="header-right">
+        <span class="local"><i aria-hidden="true"></i><span data-key="offline">Local only</span></span>
+        <button id="lang" class="secondary">RU</button>
+      </div>
+    </div>
+  </header>
+  <main>
+    <section class="page-heading">
+      <h1 data-key="hero">Document inspection</h1>
+      <p data-key="intro">Check Office and PDF files for hidden data and selected personal-data patterns.</p>
+    </section>
+    <section class="panel input-panel">
+      <div id="drop" tabindex="0" role="button" aria-label="Select Office or PDF documents">
+        <div class="drop-text">
+          <h2 data-key="drop">Drop Office or PDF files here</h2>
+          <p data-key="formats">DOCX · DOCM · XLSX · XLSM · PPTX · PPTM · PDF</p>
+          <small data-key="limit">Up to 50 files per batch, 32 MiB each</small>
+        </div>
+        <button id="choose" type="button" class="primary" data-key="choose">Choose files</button>
+        <input id="files" type="file" accept=".docx,.docm,.xlsx,.xlsm,.pptx,.pptm,.pdf" multiple hidden>
+      </div>
+      <div class="input-footer">
+        <span id="progress" role="status" aria-live="polite" data-key="waiting">Ready for inspection</span>
+        <button id="demo" class="secondary" data-key="demo">Try demo</button>
+      </div>
+    </section>
+
+    <section class="panel results">
+      <div class="result-head">
+        <div>
+          <h2 data-key="results">Inspection results</h2>
+          <p data-key="resultsDetail">Counts and locations only. Sensitive values are not copied into reports.</p>
+          <p id="pii-summary" class="pii-summary"></p>
+        </div>
+        <div class="toolbar">
+          <button id="export" class="secondary" disabled data-key="export">↓ JSON report</button>
+          <button id="csv" class="secondary" disabled data-key="csv">↓ CSV</button>
+          <button id="clear" class="secondary" disabled data-key="clear">Clear results</button>
+        </div>
+      </div>
+      <div class="metrics">
+        <article><div data-key="files">Files inspected</div><b id="total">0</b><small data-key="batch">Current session</small></article>
+        <article class="high"><div><span data-key="high">High priority</span></div><b id="high">0</b><small data-key="findingTypes">Finding locations</small></article>
+        <article class="review"><div><span data-key="review">Review</span></div><b id="review">0</b><small data-key="reviewNote">Verify before sending</small></article>
+        <article class="unknown"><div><span data-key="incomplete">Incomplete</span></div><b id="incomplete">0</b><small data-key="incompleteNote">Unsupported or unreadable</small></article>
+      </div>
+
+      <section id="clean-panel" class="clean-panel" hidden>
+        <div class="result-head clean-head">
+          <div>
+            <h2 data-key="cleanOptions">Selective cleanup</h2>
+            <p data-key="cleanOptionsDetail">Choose standard metadata fields for cleaned copies. Original files stay untouched.</p>
+          </div>
+          <button id="batch-clean" class="primary" data-key="batchClean" disabled>Clean supported files to ZIP</button>
+        </div>
+        <fieldset>
+          <legend data-key="groupsLegend">Metadata groups</legend>
+          <label><input type="checkbox" class="clean-group" value="identity" checked> <span data-key="groupIdentity">Author and editor</span></label>
+          <label><input type="checkbox" class="clean-group" value="description" checked> <span data-key="groupDescription">Title and description</span></label>
+          <label><input type="checkbox" class="clean-group" value="organization" checked> <span data-key="groupOrganization">Company and template</span></label>
+          <label><input type="checkbox" class="clean-group" value="printing" checked> <span data-key="groupPrinting">Last print date</span></label>
+        </fieldset>
+        <small id="batch-count"></small>
+        <p id="batch-result" role="status" aria-live="polite"></p>
+      </section>
+
+      <div id="empty" class="empty"><p data-key="empty">Add documents or try the synthetic demo.</p></div>
+      <div id="results"></div>
+    </section>
+    <section class="warning">
+      <b data-key="notice">Not a safety guarantee.</b>
+      <p data-key="noticeText">CybShield checks limited text patterns and structure. Office metadata cleanup and manual raster PDF redaction create separate copies; no original changes. No OCR, full PII detection or malware scan. Review all remaining visible content.</p>
+    </section>
+    <footer class="bottom"><span>CybSpark</span><span data-key="privacy">No telemetry · Original files untouched</span></footer>
+
+    <dialog id="redact-dialog" aria-labelledby="redact-heading">
+      <div class="redact-header">
+        <div>
+          <h2 id="redact-heading" data-key="redactTitle">Manual PDF redaction</h2>
+          <p data-key="redactWarning">Creates a separate image-only PDF. Selected pixels are replaced; searchable text, links, forms and annotations are discarded. Review all pages; unmarked visible pixels remain.</p>
+        </div>
+        <button id="redact-close" class="secondary" data-key="closeEditor">Close</button>
+      </div>
+      <div class="redact-nav">
+        <button id="redact-prev" class="secondary" data-key="prevPage">Previous</button>
+        <b id="redact-page"></b>
+        <button id="redact-next" class="secondary" data-key="nextPage">Next</button>
+        <button id="redact-undo" class="secondary" data-key="undoRect">Undo last</button>
+        <button id="redact-clear" class="secondary" data-key="clearPage">Clear marks on page</button>
+      </div>
+      <p data-key="redactHow" class="redact-instructions">Drag over sensitive text or images. Black regions are the pixels that will be replaced in the copy.</p>
+      <div class="canvas-wrap"><canvas id="redact-canvas" aria-label="PDF page preview and redaction areas"></canvas></div>
+      <p id="redact-status" role="status" aria-live="polite"></p>
+      <label class="redact-confirm"><input id="redact-confirm" type="checkbox"> <span data-key="confirmRedaction">I reviewed all pages, checked all marked areas, and understand the output contains only raster images.</span></label>
+      <div class="redact-footer"><button id="redact-download" class="primary" data-key="redactDownload" disabled>Download redacted raster copy</button></div>
+    </dialog>
+  </main>
+</body>
+</html>

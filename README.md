@@ -1,18 +1,10 @@
-<div align="center">
+# CybShield
 
-![CybShield — CybSpark](docs/cover.jpg)
-
-# ◈ CybShield
-
-**Know what you share.**
-
-A local document privacy preflight: personal-data patterns, selective Office cleanup, and manual raster PDF redaction. **1.0 release candidate.**
+Local document inspection, selective Office cleanup and manual raster PDF redaction. **1.0 release candidate.**
 
 [English](README.md) · [Русский](README.ru.md)
 
 [![Tests](https://github.com/CybSpark/CybShield/actions/workflows/tests.yml/badge.svg)](https://github.com/CybSpark/CybShield/actions)
-
-</div>
 
 CybShield inspects Word, Excel, PowerPoint and PDF documents for structural privacy risks that are easy to miss when you only see the rendered page. It runs locally, requires no Microsoft Office installation, and never modifies the originals.
 
@@ -28,13 +20,9 @@ Download `CybShield-Windows-x64.exe` and its SHA-256 checksum from [Releases](ht
 
 The executable is **unsigned** and may trigger Windows SmartScreen. Verify its SHA-256 against the published manifest before running; follow your organization's software approval policy. It is built and smoke-tested on a Windows GitHub Actions runner. Command-line options remain available: `CybShield-Windows-x64.exe --help`.
 
-## Screenshots
+## Interface
 
-Actual screenshots from the automated Chromium browser test using **synthetic demo data**.
-
-![CybShield desktop dashboard](docs/cybshield-desktop.webp)
-
-[Mobile layout (Russian)](docs/cybshield-mobile.webp)
+The source and synthetic [HTML demo](demo.html) use a light, task-focused document workbench. Its visual guidelines are documented in [DESIGN.md](DESIGN.md). Previously published executables may show the earlier interface.
 
 ## Quick start
 
@@ -45,7 +33,7 @@ python -m pip install -r requirements.txt
 python cybshield.py serve
 ```
 
-Open **http://localhost:8791**. Choose multiple documents or drag them onto the panel. Try the clearly labeled synthetic demo before inspecting your own files. Review each finding and download a JSON/CSV report if needed. The dashboard keeps results only in the open browser tab.
+Open **http://localhost:8791**. Choose multiple documents or drag them onto the panel. Try the clearly labeled synthetic demo before inspecting your own files. Review each finding and download a JSON/CSV report if needed. The workbench keeps results only in the open browser tab.
 
 For the command line:
 
