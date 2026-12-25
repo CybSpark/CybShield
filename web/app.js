@@ -29,7 +29,9 @@ Object.assign(ru,{
  groupIdentity:"Автор и редактор",groupDescription:"Название и описание",groupOrganization:"Организация и шаблон",groupPrinting:"Дата последней печати",reasonNoOutput:"Копии не созданы; проверьте причины пропуска.",
  creator:"Автор",lastModifiedBy:"Последний редактор",title:"Заголовок",subject:"Тема",description:"Описание",keywords:"Ключевые слова",Company:"Организация",Manager:"Руководитель",Template:"Шаблон",lastPrinted:"Последняя печать"
 });
-const VERSION="1.0.0-rc.4", MAX_FILE_BYTES=32*1024*1024, MAX_COMPARISON=64*1024, MAX_MANIFEST=4*1024*1024;
+Object.assign(en,{rowLocation:"Row",columnLocation:"Columns",propertyLocation:"Property",xlsxContent:"Personal data in cells",xlsxRemove:"Remove personal data from XLSX copy",xlsxDetail:"Makes a new values-only workbook. Identified cells are cleared; formatting, original sheet names, formulas, comments, images, caches and metadata are not copied. Workbooks with formulas, hidden data or unsupported structure are refused.",xlsxReady:"Candidate cells",xlsxNoCandidates:"No supported cell candidates detected.",xlsxUnavailable:"Cell cleanup unavailable for this workbook. Review findings manually.",xlsxConfirm:"Create a separate values-only XLSX with all identified cells removed? Original stays unchanged. Formatting, worksheet names and other Excel features will not be preserved. Review the copy before sharing. Not a guarantee of anonymization.",xlsxWorking:"Removing candidate cells and verifying the new workbook…",xlsxDone:"Verified XLSX copy downloaded. Candidate cells removed",xlsxFailed:"Could not create verified XLSX copy",xlsxRemaining:"Recognized candidate cells remaining",specificLocations:"Exact locations",locationOmitted:"Additional locations omitted (report limit)",worksheet:"Worksheet",paragraph:"Paragraph",commentLocation:"Comment",pdfPage:"PDF page",mainDocument:"Main document",copyLocations:"Copy locations",copiedLocations:"Copied",navigateCells:"Open this sheet by its order and enter the address in Excel’s Name Box.",navigateParagraph:"Paragraph numbers refer to the document XML part, not printed page numbers."});
+Object.assign(ru,{rowLocation:"Строка",columnLocation:"Столбцы",propertyLocation:"Свойство",xlsxContent:"Персональные данные в ячейках",xlsxRemove:"Удалить ПДн в копии XLSX",xlsxDetail:"Создаёт новую книгу только со значениями. Выявленные ячейки очищаются; оформление, исходные имена листов, формулы, комментарии, изображения, кэши и метаданные не копируются. Книги с формулами, скрытыми данными или неподдерживаемой структурой отклоняются.",xlsxReady:"Выявлено ячеек",xlsxNoCandidates:"Поддерживаемые правила не выявили ячеек.",xlsxUnavailable:"Очистка содержимого этой книги недоступна. Проверьте замечания вручную.",xlsxConfirm:"Создать отдельную XLSX-копию только со значениями, удалив все выявленные ячейки? Оригинал останется неизменным. Оформление, имена листов и другие возможности Excel не сохраняются. Проверьте копию перед передачей. Это не гарантия обезличивания.",xlsxWorking:"Удаляем выявленные ячейки и проверяем новую книгу…",xlsxDone:"Проверенная XLSX-копия скачана. Удалено ячеек",xlsxFailed:"Не удалось создать проверенную XLSX-копию",xlsxRemaining:"Осталось выявляемых ячеек",specificLocations:"Точные места",locationOmitted:"Другие места не показаны (лимит отчёта)",worksheet:"Лист",paragraph:"Абзац",commentLocation:"Комментарий",pdfPage:"Страница PDF",mainDocument:"Основной документ",copyLocations:"Копировать места",copiedLocations:"Скопировано",navigateCells:"Откройте лист по его порядку и введите адрес в поле имени Excel слева от строки формул.",navigateParagraph:"Номер абзаца относится к части XML документа, а не к номеру печатной страницы."});
+const VERSION="1.0.0-rc.5", MAX_FILE_BYTES=32*1024*1024, MAX_COMPARISON=64*1024, MAX_MANIFEST=4*1024*1024;
 const MAX_SESSION_REPORT_BYTES=16*1024*1024, MAX_REPORT_BYTES=8*1024*1024, MAX_SESSION_FINDINGS=20000, FINDINGS_PAGE=50;
 const groupKeys={identity:"groupIdentity",description:"groupDescription",organization:"groupOrganization",printing:"groupPrinting"};
 const fieldGroups={creator:"identity",lastModifiedBy:"identity",title:"description",subject:"description",description:"description",keywords:"description",Company:"organization",Manager:"organization",Template:"organization",lastPrinted:"printing"};
@@ -77,7 +79,7 @@ const limitationRu={
 const reasonText=reason=>Object.hasOwn(reasonEnglish,reason)?t(reasonEnglish[reason]):lang==="ru"&&Object.hasOwn(limitationRu,reason)?limitationRu[reason]:t(reason);
 let lang="en";try{lang=localStorage.getItem("cybshield-lang")==="ru"?"ru":"en"}catch{}
 let reports=[],busy=false,demo=false,progressKey="waiting",progressDetail="";
-const reportFiles=new Map(), cleanupResults=new Map(), findingPages=new Map();
+const reportFiles=new Map(), cleanupResults=new Map(), findingPages=new Map(), xlsxResults=new Map();
 let batchResult=null;
 let editor=null;
 const maxBatch=128*1024*1024;
@@ -87,6 +89,7 @@ function progress(key,detail=""){progressKey=key;progressDetail=detail;$("progre
 function translate(){document.documentElement.lang=lang;document.querySelectorAll("[data-key]").forEach(n=>n.textContent=t(n.dataset.key));$("lang").textContent=lang==="en"?"RU":"EN";progress(progressKey,progressDetail);render()}
 function selectedGroups(){return Array.from(document.querySelectorAll(".clean-group:checked")).map(n=>n.value)}
 function redactEligible(r){return !demo&&reportFiles.has(r)&&r.format==="PDF"&&r.status!=="incomplete"&&!r.findings.some(f=>["PDF_SIGNATURE","PDF_ENCRYPTED","PDF_FORM","PDF_XFA","PDF_JAVASCRIPT","PDF_AUTO_ACTION","PDF_EXTERNAL_ACTION","PDF_ACTIVE_MEDIA","PDF_LAYERS","PDF_PREVIOUS_REVISION"].includes(f.code))}
+function xlsxEligible(r){return !demo&&reportFiles.has(r)&&r.format==="Excel"&&r.status!=="incomplete"&&/\.xlsx$/i.test(r.name)&&r.xlsx_content?.eligible===true&&Number.isSafeInteger(r.xlsx_content.cells)&&r.xlsx_content.cells>0}
 function cleanupReason(r){
  if(r.status==="incomplete")return "reasonIncomplete";
  if(r.format==="PDF")return "reasonPDF";
@@ -104,12 +107,50 @@ function visibleReports(){
  const shown=reports.filter(r=>filter==="all"||bucket(r)===filter);
  return $("risk-order").value==="risk"?shown.sort((a,b)=>ranks[bucket(a)]-ranks[bucket(b)]):shown;
 }
+function friendlyLocation(location){
+ const sheet=/^Worksheet ([1-9]\d*) \/ cells$/.exec(location||"");
+ if(sheet)return t("worksheet")+" "+sheet[1];
+ const page=/^PDF page ([1-9]\d*)$/.exec(location||"");
+ if(page)return t("pdfPage")+" "+page[1];
+ if(location==="word/document.xml")return t("mainDocument")+" ("+location+")";
+ return location||"";
+}
+function friendlyDetail(detail){
+ const placed=/^sheet:([1-9]\d*)\/(row:[1-9]\d*|column:[A-Z]{1,3}:[A-Z]{1,3})$/.exec(detail);
+ if(placed)return t("worksheet")+" "+placed[1]+" · "+friendlyDetail(placed[2]);
+ const match=/^(paragraph|comment|sheet|row):([1-9]\d*)$/.exec(detail);
+ if(match){const labels={paragraph:"paragraph",comment:"commentLocation",sheet:"worksheet",row:"rowLocation"};return t(labels[match[1]])+" "+match[2]}
+ if(/^column:[A-Z]{1,3}:[A-Z]{1,3}$/.test(detail))return t("columnLocation")+" "+detail.slice(7);
+ if(/^property:[A-Za-z]+$/.test(detail))return t("propertyLocation")+" "+detail.slice(9);
+ return detail;
+}
+function renderExactLocations(node,f){
+ const list=Array.isArray(f.detail_locations)?f.detail_locations.filter(x=>typeof x==="string"&&x.length<=40).slice(0,100):[];
+ const total=Number.isSafeInteger(f.detail_locations_total)?f.detail_locations_total:list.length;
+ if(!list.length&&!total)return;
+ const details=el("details",undefined,"exact-locations");
+ const label=list.length?list.slice(0,3).map(friendlyDetail).join(", "):"";
+ details.append(el("summary",t("specificLocations")+(label?" · "+label:"")+(total>3?" …":"")));
+ if(/^Worksheet [1-9]\d* \/ cells$/.test(f.location||""))details.append(el("small",t("navigateCells")));
+ else if(list.some(x=>x.startsWith("paragraph:")))details.append(el("small",t("navigateParagraph")));
+ const addresses=el("div",list.map(friendlyDetail).join(", "),"location-addresses");
+ details.append(addresses);
+ if(total>list.length)details.append(el("small",t("locationOmitted")+": "+(total-list.length)));
+ if(list.length&&navigator.clipboard){
+   const b=el("button",t("copyLocations"),"secondary");
+   b.type="button";b.addEventListener("click",async ev=>{
+     ev.preventDefault();try{await navigator.clipboard.writeText(list.map(friendlyDetail).join(", "));b.textContent=t("copiedLocations")}catch{}
+   });details.append(b)
+ }
+ node.append(details);
+}
 function renderFindings(body,r){
  const page=Math.min(findingPages.get(r)||0,Math.max(0,Math.ceil(r.findings.length/FINDINGS_PAGE)-1));
  const start=page*FINDINGS_PAGE,end=Math.min(start+FINDINGS_PAGE,r.findings.length);
  for(const f of r.findings.slice(start,end)){
    const item=el("div",undefined,"finding"), text=el("div");
-   text.append(el("strong",lang==="ru"?f.title_ru:f.title),el("small",f.location+" · "+f.code));
+   text.append(el("strong",lang==="ru"?f.title_ru:f.title),el("small",friendlyLocation(f.location)+" · "+f.code));
+   renderExactLocations(text,f);
    item.append(el("span",t(f.severity),"chip "+f.severity),text,el("span","×"+f.count,"finding-count"));
    body.append(item);
  }
@@ -201,6 +242,18 @@ function render(){
          if(!selectedGroups().length)section.append(el("small",t("chooseGroups")));
        }
      }
+     if(r.format==="Excel"&&r.xlsx_content){
+       const cs=r.xlsx_content,contentPanel=el("div",undefined,"xlsx-content-actions");
+       contentPanel.append(el("strong",t("xlsxContent")));
+       if(Number.isSafeInteger(cs.cells)&&cs.cells>0)contentPanel.append(el("small",t("xlsxReady")+": "+cs.cells));
+       if(xlsxEligible(r)){
+         const action=el("button",t("xlsxRemove"),"primary");
+         action.disabled=busy;action.addEventListener("click",()=>redactXlsx(r));contentPanel.append(action,el("small",t("xlsxDetail")));
+       }else contentPanel.append(el("small",t(cs.reason==="no_candidates"?"xlsxNoCandidates":"xlsxUnavailable")));
+       const result=xlsxResults.get(r);
+       if(result)contentPanel.append(el("p",result.error?t("xlsxFailed")+" · "+reasonText(result.error):t("xlsxDone")+": "+result.removed+" · "+t("xlsxRemaining")+": 0. "+t("cleanCaution"),result.error?"limits":"cleanup-result"));
+       section.append(contentPanel);
+     }
      const result=cleanupResults.get(r);
      if(result)renderComparison(section,result);
      if(section.childElementCount)body.prepend(section);
@@ -217,7 +270,7 @@ function boundedLength(response,max){
 }
 async function run(files){
  if(busy)return;if(files.length<1||files.length>50){progress("invalid");return}
- busy=true;reports=[];reportFiles.clear();cleanupResults.clear();findingPages.clear();$("risk-filter").value="all";batchResult=null;demo=false;render();
+ busy=true;reports=[];reportFiles.clear();cleanupResults.clear();xlsxResults.clear();findingPages.clear();$("risk-filter").value="all";batchResult=null;demo=false;render();
  let retainedBytes=0,retainedFindings=0;
  try{
   for(const [i,file] of Array.from(files).entries()){
@@ -292,6 +345,31 @@ function validComparison(meta,report,groups){
  const autor=meta.rules.find(r=>r.code==="AUTHOR");
  const status=meta.rules.some(r=>r.after>0&&["high","review"].includes(r.severity))?"review":"no_findings";
  return !!autor&&seen.size===original.size&&before===meta.before&&after===meta.remaining&&bl===meta.before_locations&&al===meta.remaining_locations&&bp===meta.before_pii&&ap===meta.remaining_pii&&status===meta.copy_status;
+}
+async function redactXlsx(report){
+ if(busy||!xlsxEligible(report)||!window.confirm(t("xlsxConfirm")))return;
+ const file=reportFiles.get(report),cs=report.xlsx_content;
+ busy=true;xlsxResults.delete(report);progress("xlsxWorking");render();
+ try{
+   const res=await fetch("/api/xlsx/redact",{method:"POST",headers:{"X-CybShield-Token":token,"X-File-Name":encodeURIComponent(file.name),"X-CybShield-SHA256":report.sha256,"X-CybShield-Review-Confirmed":"yes","Content-Type":"application/octet-stream"},body:file});
+   if(!res.ok){
+     let err;try{boundedLength(res,16*1024);err=(await res.json()).error}catch{await res.body?.cancel().catch(()=>{})}
+     throw Error(err||t("xlsxFailed"))
+   }
+   const digest=res.headers.get("X-CybShield-Cleaned-SHA256");
+   if(res.headers.get("Content-Type")!=="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"||
+      res.headers.get("X-CybShield-Original-SHA256")!==report.sha256||!/^[a-f0-9]{64}$/.test(digest||"")||
+      res.headers.get("X-CybShield-Removed-Cells")!==String(cs.cells)||res.headers.get("X-CybShield-Remaining-Cells")!=="0"||
+      res.headers.get("X-CybShield-Sheets")!==String(cs.sheets)){await res.body?.cancel();throw Error(t("invalidComparison"))}
+   const length=boundedLength(res,MAX_FILE_BYTES),buffer=await res.arrayBuffer();
+   if(buffer.byteLength!==length)throw Error(t("invalidComparison"));
+   const actual=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",buffer)),x=>x.toString(16).padStart(2,"0")).join("");
+   if(actual!==digest)throw Error(t("invalidComparison"));
+   downloadBlob("cybshield-redacted.xlsx",new Blob([buffer],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
+   xlsxResults.set(report,{removed:cs.cells,remaining:0,sha256:actual});
+   progress("xlsxDone",String(cs.cells))
+ }catch(error){xlsxResults.set(report,{error:String(error.message).slice(0,512)});progress("xlsxFailed")}
+ finally{busy=false;render()}
 }
 async function getCleaned(report,groups){
  const file=reportFiles.get(report);
@@ -505,8 +583,8 @@ $("drop").addEventListener("dragover",e=>{e.preventDefault();if(!busy)$("drop").
 $("drop").addEventListener("dragleave",()=>$("drop").classList.remove("drag"));
 $("drop").addEventListener("drop",e=>{e.preventDefault();$("drop").classList.remove("drag");run(e.dataTransfer.files)});
 $("files").addEventListener("change",e=>{run(Array.from(e.target.files));e.target.value=""});
-$("demo").addEventListener("click",()=>{if(!busy){reportFiles.clear();cleanupResults.clear();findingPages.clear();$("risk-filter").value="all";batchResult=null;reports=synthetic();demo=true;progress("demoLabel");render()}});
-$("clear").addEventListener("click",()=>{reports=[];reportFiles.clear();cleanupResults.clear();findingPages.clear();$("risk-filter").value="all";batchResult=null;demo=false;progress("waiting");render()});
+$("demo").addEventListener("click",()=>{if(!busy){reportFiles.clear();cleanupResults.clear();xlsxResults.clear();findingPages.clear();$("risk-filter").value="all";batchResult=null;reports=synthetic();demo=true;progress("demoLabel");render()}});
+$("clear").addEventListener("click",()=>{reports=[];reportFiles.clear();cleanupResults.clear();xlsxResults.clear();findingPages.clear();$("risk-filter").value="all";batchResult=null;demo=false;progress("waiting");render()});
 if(typeof openRedact==="function"){
  const c=$("redact-canvas");
  $("redact-dialog").addEventListener("cancel",e=>{e.preventDefault();closeRedact()});
@@ -531,16 +609,16 @@ function exportedComparisons(){
 }
 $("export").addEventListener("click",()=>download(demo?"cybshield-DEMO.json":"cybshield-report.json",JSON.stringify({
  demo,version:VERSION,warning:"Report contains document names, part locations and hashes; it is not a guarantee of safe disclosure.",
- reports,comparisons:exportedComparisons(),batch:batchResult
+ reports,comparisons:exportedComparisons(),content_copies:reports.flatMap((r,index)=>{const copy=xlsxResults.get(r);return copy&&!copy.error?[{index:index+1,...copy}]:[]}),batch:batchResult
 },null,2),"application/json"));
 $("csv").addEventListener("click",()=>{
- const rows=[["demo","file","status","code","severity","location","count","description","limitations","scope","before_occurrences","after_occurrences","copy","field_count"]];
+ const rows=[["demo","file","status","code","severity","location","count","description","limitations","scope","before_occurrences","after_occurrences","copy","field_count","exact_locations","exact_location_total"]];
  for(const r of reports){
-   for(const f of r.findings.length?r.findings:[{}])rows.push([demo,r.name,r.status,f.code,f.severity,f.location,f.count,lang==="ru"?f.title_ru:f.title,r.limitations.map(reasonText).join("; "),"original","","","",""]);
+   for(const f of r.findings.length?r.findings:[{}])rows.push([demo,r.name,r.status,f.code,f.severity,f.location,f.count,lang==="ru"?f.title_ru:f.title,r.limitations.map(reasonText).join("; "),"original","","","","",(f.detail_locations||[]).join("; "),f.detail_locations_total||""]);
    const c=cleanupResults.get(r);
    if(c&&!c.error){
-     for(const rule of c.rules)rows.push([demo,r.name,c.copy_status,rule.code,rule.severity,"","",lang==="ru"?rule.title_ru:rule.title,"","comparison",rule.before,rule.after,c.copy,""]);
-     for(const field of c.removed_fields)rows.push([demo,r.name,c.copy_status,field.field,"",field.part,"","Removed standard property (value omitted)","","removed_property","","",c.copy,field.count]);
+     for(const rule of c.rules)rows.push([demo,r.name,c.copy_status,rule.code,rule.severity,"","",lang==="ru"?rule.title_ru:rule.title,"","comparison",rule.before,rule.after,c.copy,"","",""]);
+     for(const field of c.removed_fields)rows.push([demo,r.name,c.copy_status,field.field,"",field.part,"","Removed standard property (value omitted)","","removed_property","","",c.copy,field.count,"",""]);
    }
  }
  download(demo?"cybshield-DEMO.csv":"cybshield-report.csv","\ufeff"+rows.map(row=>row.map(csvCell).join(",")).join("\r\n"),"text/csv")

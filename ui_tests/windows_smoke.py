@@ -12,8 +12,10 @@ from urllib.request import urlopen, Request
 import zipfile
 
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests"))
 from pdf_fixture import PRIVATE, synthetic_pdf, MAIL, text_pdf
+from test_xlsx_content import fixture as xlsx_fixture
 
 exe = Path(sys.argv[1]).resolve()
 with socket.socket() as sock:
@@ -36,7 +38,7 @@ try:
                 raise
             time.sleep(0.5)
     assert "<title>CybShield" in html
-    assert "1.0 RC4" in html
+    assert "1.0 RC5" in html
     assert "__TOKEN__" not in html
     for route in ["/style.css", "/app.js"]:
         with urlopen(base + route, timeout=5) as response:
@@ -50,7 +52,7 @@ try:
     request = Request(base + "/api/inspect", data=sample.getvalue(), headers={"X-CybShield-Token": token, "X-File-Name": "synthetic.xlsx"}, method="POST")
     with urlopen(request, timeout=5) as response:
         result = json.load(response)
-    assert result["version"] == "1.0.0-rc.4"
+    assert result["version"] == "1.0.0-rc.5"
     assert any(f["code"] == "HIDDEN_SHEET" for f in result["findings"])
     assert "DEMO_PRIVATE" not in json.dumps(result)
     req = Request(base + "/api/clean", data=sample.getvalue(), headers={
@@ -81,6 +83,21 @@ try:
     assert comparison["removed_fields"][0]["field"]=="creator"
     assert comparison["remaining"]==1 and comparison["copy_status"]=="review"
     assert "DEMO_AUTHOR" not in json.dumps(comparison)
+    source=xlsx_fixture()
+    sheet_headers={"X-CybShield-Token":token,"X-File-Name":"synthetic.xlsx",
+                   "X-CybShield-SHA256":hashlib.sha256(source).hexdigest()}
+    with urlopen(Request(base+"/api/inspect",data=source,headers=sheet_headers),timeout=30) as resp:
+        report=json.load(resp)
+    assert report["xlsx_content"]["eligible"] and report["xlsx_content"]["cells"]==15
+    assert any("A2:A3" in f.get("detail_locations",[]) for f in report["findings"])
+    assert "demo@example.invalid" not in json.dumps(report)
+    with urlopen(Request(base+"/api/xlsx/redact",data=source,headers={**sheet_headers,"X-CybShield-Review-Confirmed":"yes"}),timeout=60) as resp:
+        xlsx_out=resp.read()
+        assert resp.headers["X-CybShield-Removed-Cells"]=="15"
+        assert resp.headers["X-CybShield-Cleaned-SHA256"]==hashlib.sha256(xlsx_out).hexdigest()
+    with zipfile.ZipFile(io.BytesIO(xlsx_out)) as z:
+        assert set(z.namelist())=={"[Content_Types].xml","_rels/.rels","xl/workbook.xml","xl/_rels/workbook.xml.rels","xl/worksheets/sheet1.xml"}
+        assert b"demo@example.invalid" not in b"".join(z.read(n) for n in z.namelist())
     pdf=synthetic_pdf()
     req=Request(base + "/api/inspect", data=pdf, headers={
         "X-CybShield-Token": token, "X-File-Name": "synthetic.pdf"

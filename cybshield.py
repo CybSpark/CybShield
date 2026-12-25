@@ -29,17 +29,20 @@ from xml.parsers.expat import ExpatError
 import zipfile
 from multiprocessing import freeze_support
 from pdf_inspector import inspect_pdf
-from pii_patterns import count_units, MAX_TEXT_CHARS
+from pii_patterns import count_units, count_patterns, MAX_TEXT_CHARS, MAX_TEXT_UNITS
+import xlsx_privacy
 from pdf_redact import run_redaction, RedactError
 from worker_limits import apply_memory_cap, call_worker, send_result, WorkerError
 
-VERSION = "1.0.0-rc.4"
+VERSION = "1.0.0-rc.5"
 WEB = Path(__file__).parent / "web"
 MAX_FILE = 32 * 1024 * 1024
 MAX_EXPANDED = 128 * 1024 * 1024
 MAX_XML = 8 * 1024 * 1024
 MAX_PARTS = 4096
 MAX_FINDINGS = 5000
+MAX_DETAIL_LOCATIONS = 2000
+MAX_DETAILS_PER_FINDING = 100
 OFFICE_MEMORY = 1024 * 1024 * 1024
 OFFICE_INSPECT_TIMEOUT = 30
 OFFICE_CLEAN_TIMEOUT = 90
@@ -101,6 +104,8 @@ RULES = {
     "PDF_ENCRYPTED": ("high", "Encrypted PDF (content not inspected)", "Зашифрованный PDF (содержимое не проверено)"),
     "SIGNATURE": ("info", "Digital signature part (not validated)", "Блок электронной подписи (не проверена)")
 }
+
+RULES.update({code:("high", en, ru) for code,(en,ru) in xlsx_privacy.CATEGORY_TITLES.items()})
 
 
 class ScanError(Exception):
@@ -361,7 +366,7 @@ def unit_runs(node, accepted, stop):
         todo.extend(reversed(list(child)))
 
 
-def text_units(root, name):
+def text_units(root, name, *, locations=False):
     """Independent paragraphs/cells/properties; join split runs inside one unit."""
     name = name.lower()
     if name.startswith("docprops/"):
@@ -370,12 +375,17 @@ def text_units(root, name):
                 yield node.text
         return
     if name.startswith("word/") or name.startswith("ppt/"):
+        para=comment=0
         for node in root.iter():
             if local(node.tag) == "p":
                 # Run splits must not hide an identifier. Deleted text is also reviewed.
-                yield "".join(unit_runs(node, {"t","delText","instrText"},{"p"}))
+                para+=1
+                value="".join(unit_runs(node, {"t","delText","instrText"},{"p"}))
+                yield (value,f"paragraph:{para}") if locations else value
             elif local(node.tag) in {"comment", "cm"}:
-                yield from unit_runs(node, {"text"},{"comment","cm","p"})
+                comment+=1
+                for value in unit_runs(node, {"text"},{"comment","cm","p"}):
+                    yield (value,f"comment:{comment}") if locations else value
         return
     if name == "xl/sharedstrings.xml":
         for node in root.iter():
@@ -405,7 +415,12 @@ def inspect_bytes(data, name):
     result = {"name": name, "format": family, "sha256": hashlib.sha256(data).hexdigest(),
               "bytes": len(data), "version": VERSION, "status": "incomplete",
               "findings": [], "limitations": [], "parts_inspected": 0}
+    if ext == ".xlsx":
+        result["xlsx_content"] = {"eligible":False,"cells":0,"categories":{},"sheets":0,"reason":"unavailable"}
     findings = Counter()
+    detail_locations={}
+    detail_totals=Counter()
+    detail_stored=0
     limits = set()
     text_chars = 0
     text_limit = False
@@ -417,10 +432,23 @@ def inspect_bytes(data, name):
             else:
                 limits.add("Finding limit reached; results are incomplete.")
 
+    def add_detail(code, location, detail):
+        nonlocal detail_stored
+        key=(code,location)
+        detail_totals[key]+=1
+        if detail_stored<MAX_DETAIL_LOCATIONS and len(detail_locations.get(key,()))<MAX_DETAILS_PER_FINDING:
+            detail_locations.setdefault(key,[]).append(detail)
+            detail_stored+=1
+
     def finish():
         for (code, location), count in sorted(findings.items(), key=lambda p: ({"high": 0, "review": 1, "info": 2}[RULES[p[0][0]][0]], p[0])):
             severity, en, ru = RULES[code]
-            result["findings"].append({"code": code, "severity": severity, "title": en, "title_ru": ru, "location": location, "count": count})
+            item={"code": code, "severity": severity, "title": en, "title_ru": ru, "location": location, "count": count}
+            key=(code,location)
+            if detail_totals[key]:
+                item["detail_locations"]=detail_locations.get(key,[])
+                item["detail_locations_total"]=detail_totals[key]
+            result["findings"].append(item)
         result["limitations"] = sorted(limits)
         if limits:
             result["status"] = "incomplete"
@@ -484,7 +512,20 @@ def inspect_bytes(data, name):
                     limits.add("Unexpected Office main document structure.")
                     continue
                 if text_part(n) and not text_limit:
-                    candidates, scanned, capped = count_units(text_units(root,n), max_chars=MAX_TEXT_CHARS-text_chars)
+                    if n.startswith(("word/","ppt/")):
+                        candidates=Counter()
+                        scanned=0
+                        capped=False
+                        for index,(value,detail) in enumerate(text_units(root,n,locations=True)):
+                            if index>=MAX_TEXT_UNITS or text_chars+scanned+len(value)>MAX_TEXT_CHARS:
+                                capped=True
+                                break
+                            scanned+=len(value)
+                            for code,count in count_patterns(value).items():
+                                candidates[code]+=count
+                                add_detail(code,loc,detail)
+                    else:
+                        candidates, scanned, capped = count_units(text_units(root,n), max_chars=MAX_TEXT_CHARS-text_chars)
                     text_chars+=scanned
                     for code, count in candidates.items():
                         add(code, loc, count)
@@ -509,6 +550,7 @@ def inspect_bytes(data, name):
                         field = local(node.tag)
                         if field in {"creator", "lastModifiedBy", "company", "Company", "Manager", "title", "subject", "description", "keywords", "lastPrinted", "template", "Template"} and (node.text or "").strip():
                             add("AUTHOR", loc)
+                            add_detail("AUTHOR",loc,"property:"+field)
                 elif n == "docprops/custom.xml":
                     add("CUSTOM_PROPERTIES", loc, sum(local(node.tag) == "property" for node in nodes))
                 elif family == "Word":
@@ -518,20 +560,76 @@ def inspect_bytes(data, name):
                             add("TRACKED_CHANGES", loc)
                         if key in {"vanish", "webHidden", "specVanish"} and not_false(attr(node, "val")):
                             add("HIDDEN_TEXT", loc)
+                    paragraph=0
+                    for p in (item for item in nodes if local(item.tag)=="p"):
+                        paragraph+=1
+                        found=set()
+                        todo=list(p)
+                        while todo:
+                            item=todo.pop()
+                            key=local(item.tag)
+                            if key=="p":
+                                continue
+                            if key in {"ins","del","moveFrom","moveTo","rPrChange","pPrChange","tblPrChange","tcPrChange","sectPrChange","trPrChange"}:
+                                found.add("TRACKED_CHANGES")
+                            if key in {"vanish","webHidden","specVanish"} and not_false(attr(item,"val")):
+                                found.add("HIDDEN_TEXT")
+                            todo.extend(item)
+                        for code in found:
+                            add_detail(code,loc,f"paragraph:{paragraph}")
                 elif family == "Excel":
+                    sheet_index=0
                     for node in nodes:
                         key = local(node.tag)
-                        if key == "sheet" and str(attr(node, "state", "")).lower() in {"hidden", "veryhidden"}:
-                            add("HIDDEN_SHEET", loc)
+                        if key=="sheet":
+                            sheet_index+=1
+                            if str(attr(node, "state", "")).lower() in {"hidden", "veryhidden"}:
+                                add("HIDDEN_SHEET", loc)
+                                add_detail("HIDDEN_SHEET",loc,f"sheet:{sheet_index}")
                         if key == "row" and true(attr(node, "hidden")):
                             add("HIDDEN_ROW", loc)
+                            number=str(attr(node,"r",""))
+                            if re.fullmatch(r"[1-9][0-9]{0,6}",number) and int(number)<=xlsx_privacy.MAX_ROW:
+                                add_detail("HIDDEN_ROW",loc,"row:"+number)
                         if key == "col" and true(attr(node, "hidden")):
                             add("HIDDEN_COLUMN", loc)
+                            first,last=str(attr(node,"min","")),str(attr(node,"max",""))
+                            if re.fullmatch(r"[1-9][0-9]{0,4}",first) and re.fullmatch(r"[1-9][0-9]{0,4}",last) and 1<=int(first)<=int(last)<=xlsx_privacy.MAX_COL:
+                                add_detail("HIDDEN_COLUMN",loc,"column:"+xlsx_privacy.column_name(int(first))+":"+xlsx_privacy.column_name(int(last)))
                 elif family == "PowerPoint" and re.fullmatch(r"ppt/slides/slide\d+\.xml", n):
                     if str(attr(root, "show", "")).lower() in BOOL_FALSE:
                         add("HIDDEN_SLIDE", loc)
+            if ext == ".xlsx":
+                try:
+                    model=xlsx_privacy.read_model(archive,known,xml,MAX_XML)
+                    flags=xlsx_privacy.detect(model)
+                    summary=xlsx_privacy.summarize(model,flags)
+                    if limits or any(code in {"SIGNATURE","VBA","EXTERNAL_WORKBOOK","EMBEDDED","PIVOT_CACHE","CUSTOM_XML"} for code,_ in findings):
+                        summary["eligible"]=False
+                        summary["reason"]="unsupported_structure"
+                    result["xlsx_content"]=summary
+                    for index, sheet in enumerate(model.sheets,1):
+                        part=known[sheet.source_part].filename[:180]
+                        for code in ("HIDDEN_ROW","HIDDEN_COLUMN"):
+                            key=(code,part)
+                            if key in detail_locations:
+                                detail_locations[key]=[f"sheet:{index}/{loc}" for loc in detail_locations[key]]
+                    for index, cell_flags in enumerate(flags,1):
+                        location=f"Worksheet {index} / cells"
+                        for code,count in Counter(cell_flags.values()).items():
+                            add(code,location,count)
+                        for code,address in xlsx_privacy.location_ranges(cell_flags):
+                            add_detail(code,location,address)
+                except (xlsx_privacy.XLSXContentError, ScanError, *ARCHIVE_ERRORS):
+                    # Keep existing metadata inspection independent: malformed or
+                    # unsupported contextual sheets cannot authorize content cleanup.
+                    pass
     except (ScanError, *ARCHIVE_ERRORS) as exc:
         limits.add(str(exc) if isinstance(exc, ScanError) else "Cannot read Office ZIP package (unsupported, corrupted or encrypted).")
+    # Finding limits can be reached during contextual inspection.
+    if ext == ".xlsx" and limits:
+        result["xlsx_content"]["eligible"]=False
+        result["xlsx_content"]["reason"]="unavailable"
     return finish()
 
 
@@ -735,6 +833,61 @@ def clean_metadata(data, name, groups=None, *, comparison=None):
     return result, removed, after
 
 
+def redact_xlsx_content(data, name):
+    """Create a fresh XLSX with identified cells physically absent, and verify."""
+    if Path(file_name(name)).suffix.lower() != ".xlsx":
+        raise ScanError("Content cleanup requires ordinary XLSX.")
+    before=inspect_bytes(data,name)
+    summary=before.get("xlsx_content",{})
+    if before["status"]=="incomplete" or not summary.get("eligible"):
+        raise ScanError("Content cleanup refused: workbook unsupported, uncertain or no candidate cells.")
+    try:
+        with checked_archive(data,verify_payload=False) as archive:
+            known={canonical_part(i.filename)[0]:i for i in archive.infolist() if not i.is_dir()}
+            model=xlsx_privacy.read_model(archive,known,xml,MAX_XML)
+            flags=xlsx_privacy.detect(model)
+            if xlsx_privacy.summarize(model,flags)!=summary:
+                raise ScanError("Spreadsheet candidate verification failed.")
+            # Refuse nonstandard signature/macro markers, even if not classified above.
+            for key,part in known.items():
+                if key.startswith("_xmlsignatures/") or "vbaproject" in key:
+                    raise ScanError("Signed or macro-enabled documents are not modified.")
+                if key=="[content_types].xml" or key.endswith(".rels"):
+                    if part.file_size>MAX_XML:
+                        raise ScanError("Package relationship or manifest exceeds limit.")
+                    for node in xml(archive.read(part)).iter():
+                        for k in ("Type","ContentType"):
+                            v=str(attr(node,k,"")).lower()
+                            if "digital-signature" in v or "vbaproject" in v or "macroenabled" in v:
+                                raise ScanError("Signed or macro-enabled documents are not modified.")
+            output, expected, allowed_parts=xlsx_privacy.export_copy(model,flags)
+        if len(output)>MAX_FILE:
+            raise ScanError("Cleaned package exceeds the compressed size limit.")
+        with checked_archive(output) as verified:
+            known={canonical_part(i.filename)[0]:i for i in verified.infolist() if not i.is_dir()}
+            if set(known)!=allowed_parts or len(known)!=len(verified.infolist()):
+                raise ScanError("Spreadsheet output package verification failed.")
+            copy_model=xlsx_privacy.read_model(verified,known,xml,MAX_XML)
+            if copy_model.blocked or any(sheet.blocked for sheet in copy_model.sheets):
+                raise ScanError("Spreadsheet output package verification failed.")
+            if [sheet.cells for sheet in copy_model.sheets]!=expected:
+                raise ScanError("Spreadsheet output cell verification failed.")
+            if any(set(sheet.cells)&set(redacted) for sheet,redacted in zip(copy_model.sheets,flags)):
+                raise ScanError("Spreadsheet redacted cell verification failed.")
+            after_flags=xlsx_privacy.detect(copy_model)
+            if any(after_flags):
+                raise ScanError("Spreadsheet copy retains recognized candidate cells.")
+        after=inspect_bytes(output,"cybshield-redacted.xlsx")
+        if after["status"]=="incomplete" or after.get("xlsx_content",{}).get("reason")!="no_candidates" or after.get("xlsx_content",{}).get("cells")!=0 or any(f["code"].startswith("PII_") for f in after["findings"]):
+            raise ScanError("Spreadsheet copy failed independent inspection.")
+        meta={"schema":"cybshield-xlsx-redaction-v1","version":VERSION,
+              "original_sha256":before["sha256"],"copy_sha256":after["sha256"],
+              "removed_cells":summary["cells"],"remaining_cells":0,"sheets":summary["sheets"]}
+        return output,meta
+    except (xlsx_privacy.XLSXContentError,*ARCHIVE_ERRORS) as exc:
+        raise ScanError("Spreadsheet content cleanup could not safely complete.") from exc
+
+
 def incomplete_document(data, name, reason):
     basename = file_name(name)
     return {"name":basename, "format":FORMATS.get(Path(basename).suffix.lower(), ("Unknown", ""))[0],
@@ -752,6 +905,13 @@ def _office_worker(data, name, mode, groups, pipe):
             if mode == "inspect":
                 report = inspect_bytes(data, name)
                 send_result(pipe, {"report":report})
+            elif mode == "xlsx-redact":
+                try:
+                    content,meta=redact_xlsx_content(data,name)
+                except ScanError as exc:
+                    send_result(pipe,{"error":str(exc)})
+                    return
+                send_result(pipe,meta,content)
             else:
                 try:
                     comparison={}
@@ -813,6 +973,26 @@ def clean_document(data, name, groups=None, *, include_comparison=False):
         raise ScanError("Office cleanup worker could not complete within limits; no copy produced.") from exc
 
 
+def redact_xlsx_document(data,name):
+    if Path(file_name(name)).suffix.lower()!=".xlsx" or len(data)>MAX_FILE:
+        raise ScanError("Content cleanup requires ordinary XLSX.")
+    try:
+        meta,payload=call_worker(_office_worker,(data,name,"xlsx-redact",None),OFFICE_CLEAN_TIMEOUT)
+        if not isinstance(meta,dict):
+            raise WorkerError("Invalid Office worker result.")
+        if meta.get("error"):
+            raise ScanError(meta["error"])
+        if (not payload or meta["schema"]!="cybshield-xlsx-redaction-v1"
+                or meta["original_sha256"]!=hashlib.sha256(data).hexdigest()
+                or meta["copy_sha256"]!=hashlib.sha256(payload).hexdigest()
+                or not isinstance(meta["removed_cells"],int) or meta["removed_cells"]<1
+                or meta["remaining_cells"]!=0):
+            raise WorkerError("Output digest verification failed.")
+        return payload,meta
+    except (WorkerError,KeyError) as exc:
+        raise ScanError("Spreadsheet content cleanup worker could not complete within limits; no copy produced.") from exc
+
+
 def inspect_path(path):
     p = Path(path)
     try:
@@ -830,13 +1010,13 @@ def inspect_path(path):
 def make_csv(reports):
     out = io.StringIO(newline="")
     writer = csv.writer(out)
-    writer.writerow(["file", "status", "code", "severity", "location", "count", "description", "limitations"])
+    writer.writerow(["file", "status", "code", "severity", "location", "count", "description", "limitations", "exact_locations", "exact_location_total"])
     def safe(v):
         return "'" + v if isinstance(v, str) and (v.startswith(("\t", "\r", "\n")) or v.lstrip().startswith(("=", "+", "-", "@"))) else v
     for report in reports:
         for f in report["findings"] or [{}]:
             writer.writerow([safe(v) for v in [report["name"], report["status"], f.get("code"), f.get("severity"),
-                f.get("location"), f.get("count"), f.get("title"), "; ".join(report["limitations"])]])
+                f.get("location"), f.get("count"), f.get("title"), "; ".join(report["limitations"]), "; ".join(f.get("detail_locations",[])), f.get("detail_locations_total")]])
     return out.getvalue()
 
 
@@ -905,7 +1085,7 @@ class App(BaseHTTPRequestHandler):
         if not self.local_host() or not hmac.compare_digest(self.headers.get("X-CybShield-Token", ""), TOKEN):
             return self.json(403, {"error": "Invalid session or host."})
         route = urlsplit(self.path).path
-        if route not in {"/api/inspect", "/api/clean", "/api/pdf/preview", "/api/pdf/redact"}:
+        if route not in {"/api/inspect", "/api/clean", "/api/pdf/preview", "/api/pdf/redact", "/api/xlsx/redact"}:
             return self.json(404, {"error": "Not found."})
         try:
             length = int(self.headers.get("Content-Length", "0"))
@@ -937,6 +1117,19 @@ class App(BaseHTTPRequestHandler):
                 return self.json(200, inspect_document(data, name))
             if not hmac.compare_digest(self.headers.get("X-CybShield-SHA256", ""), hashlib.sha256(data).hexdigest()):
                 return self.json(409, {"error": "Source file changed; inspect it again."})
+            if route=="/api/xlsx/redact":
+                if self.headers.get("X-CybShield-Review-Confirmed")!="yes":
+                    return self.json(422,{"error":"Confirm values-only XLSX copy and review limitations."})
+                try:
+                    content,meta=redact_xlsx_document(data,name)
+                    return self.output(200,content,"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",{
+                        "X-CybShield-Original-SHA256":meta["original_sha256"],
+                        "X-CybShield-Cleaned-SHA256":meta["copy_sha256"],
+                        "X-CybShield-Removed-Cells":meta["removed_cells"],
+                        "X-CybShield-Remaining-Cells":meta["remaining_cells"],
+                        "X-CybShield-Sheets":meta["sheets"]})
+                except ScanError as exc:
+                    return self.json(422,{"error":str(exc)})
             if route.startswith("/api/pdf/"):
                 if Path(file_name(name)).suffix.lower() != ".pdf":
                     return self.json(422, {"error":"Manual raster redaction requires PDF."})

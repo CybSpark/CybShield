@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests"))
 from pdf_fixture import PRIVATE, synthetic_pdf, MAIL, text_pdf
 from cybshield import App, ThreadingHTTPServer, inspect_bytes
+from test_xlsx_content import fixture as content_fixture
 from playwright.sync_api import sync_playwright, expect
 
 
@@ -37,7 +38,7 @@ def main():
             page.goto(f"http://127.0.0.1:{server.server_port}")
             page.get_by_role("button",name="Try demo").click()
             assert page.locator("#total").inner_text()=="4"
-            assert "1.0 RC4" in page.locator(".brand").inner_text()
+            assert "1.0 RC5" in page.locator(".brand").inner_text()
             assert "Synthetic demo" in page.locator("#results").inner_text()
             page.screenshot(path=str(screens/"cybshield-desktop.png"),full_page=True)
             page.locator("#lang").click()
@@ -68,7 +69,7 @@ def main():
                 page.get_by_role("button",name="↓ JSON отчёт").click()
             assert d.value.suggested_filename=="cybshield-report.json"
             exported=json.loads(Path(d.value.path()).read_text(encoding="utf-8"))
-            assert exported["version"]=="1.0.0-rc.4"
+            assert exported["version"]=="1.0.0-rc.5"
             assert len(exported["comparisons"])==1
             cmp=exported["comparisons"][0]
             assert cmp["removed_fields"]==[{"part":"docProps/core.xml","field":"creator","group":"identity","count":1}]
@@ -121,7 +122,7 @@ def main():
                 assert set(z.namelist())=={"001_same_cleaned.xlsx","002_same_cleaned.xlsx","cybshield-comparison.json"}
                 manifest=json.loads(z.read("cybshield-comparison.json"))
                 assert len(manifest["files"])==3
-                assert manifest["version"]=="1.0.0-rc.4"
+                assert manifest["version"]=="1.0.0-rc.5"
                 for item in manifest["files"]:
                     if item["status"]=="skipped":
                         assert item["name"]=="broken.docx" and item["reason"]=="reasonIncomplete"
@@ -137,6 +138,34 @@ def main():
             page.locator("#risk-filter").select_option("all")
             expect(page.locator("#batch-result")).to_contain_text("Очищенные копии собраны: 2")
             page.screenshot(path=str(screens/"cybshield-batch-mobile.png"),full_page=True)
+            page.locator("#clear").click()
+            xlsx_data=content_fixture()
+            page.locator("#files").set_input_files({"name":"synthetic-private.xlsx","mimeType":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","buffer":xlsx_data})
+            expect(page.locator("#results")).to_contain_text("A2:A3",timeout=20000)
+            expect(page.locator("#results")).to_contain_text("C2:C3")
+            expect(page.locator("#results")).to_contain_text("Выявлено ячеек: 15")
+            assert "demo@example.invalid" not in page.locator("#results").inner_text()
+            assert "000000000000" not in page.locator("#results").inner_text()
+            page.locator(".exact-locations").first.locator("summary").click()
+            expect(page.locator("#results")).to_contain_text("поле имени Excel")
+            page.screenshot(path=str(screens/"cybshield-xlsx-locations.png"),full_page=True)
+            page.once("dialog",lambda dialog:dialog.accept())
+            with page.expect_download() as pii_download:
+                page.get_by_role("button",name="Удалить ПДн в копии XLSX").click()
+            assert pii_download.value.suggested_filename=="cybshield-redacted.xlsx"
+            copy=Path(pii_download.value.path()).read_bytes()
+            checked=inspect_bytes(copy,"copy.xlsx")
+            assert checked["xlsx_content"]["reason"]=="no_candidates"
+            assert not any(f["code"].startswith("PII_") for f in checked["findings"])
+            expect(page.locator(".xlsx-content-actions .cleanup-result")).to_contain_text("Удалено ячеек: 15")
+            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+            before_downloads=len(downloads)
+            page.route("**/api/xlsx/redact",corrupt_response)
+            page.once("dialog",lambda dialog:dialog.accept())
+            page.get_by_role("button",name="Удалить ПДн в копии XLSX").click()
+            expect(page.locator(".xlsx-content-actions .limits")).to_contain_text("Не удалось создать")
+            assert len(downloads)==before_downloads
+            page.unroute("**/api/xlsx/redact",corrupt_response)
             page.locator("#clear").click()
             page.locator("#files").set_input_files({"name":"text.pdf","mimeType":"application/pdf","buffer":text_pdf()})
             expect(page.locator("#results")).to_contain_text("PII_EMAIL",timeout=20000)

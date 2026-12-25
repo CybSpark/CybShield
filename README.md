@@ -2,7 +2,7 @@
 
 # CybShield
 
-Local document inspection, selective Office cleanup and manual raster PDF redaction. **1.0 release candidate 4 (RC4).**
+Local document inspection, XLSX personal-data cell removal, selective Office cleanup and manual raster PDF redaction. **1.0 release candidate 5 (RC5).**
 
 [English](README.md) · [Русский](README.ru.md)
 
@@ -49,6 +49,14 @@ A folder argument scans its immediate supported files. Reports never overwrite a
 ## Local personal-data candidates
 
 The inspector matches limited patterns in supported Office text parts (paragraphs, cells/shared strings, common notes/comments and document properties) and extractable PDF page text and Info properties. It reports only candidate type, location and count. Patterns cover email, Russian phone formats, labeled full name/date of birth/INN/passport/OMS policy, formatted or labeled SNILS and 16-digit Luhn-valid card candidates. This is heuristic: false positives and misses are possible, especially for unlabeled identifiers, names, addresses, text split across lines/cells, unusual encodings, images and scans. It does not use cloud AI, OCR, name recognition, databases or validate identities. No actual matches are shown or copied into reports. A PDF page without extractable text is explicitly flagged. Work is bounded to 2 million text characters, 100 PDF pages and a 2 MiB page-content limit, plus the existing structure/worker limits; exceeding a limit means incomplete.
+
+## Locate and remove personal-data cells (XLSX preview)
+
+For ordinary XLSX exports, CybShield resolves shared strings and inline cells, recognizes unambiguous headers such as INN, SNILS, passport series/number/issue date/division code, full name, birth date, phone, email, address and OMS policy, and also checks supported personal-data patterns in other cells. The report lists worksheet **order** and exact cell addresses/ranges (e.g. `A2:A47`), not the matching values or worksheet names. Adjacent rows are compacted into ranges; large location lists are explicitly capped. Enter an address in Excel’s Name Box. Supported Word/PowerPoint text findings also include paragraph numbers in their document part; PDF text findings already include page numbers. Word paragraph numbers are structural, not printed-page numbers.
+
+**Remove personal data from XLSX copy** requires explicit confirmation. It creates a new values-only XLSX, physically omits identified cells, preserves remaining scalar values in their positions and generic worksheet order, and does not copy original XML parts, shared strings, formatting, names, charts, comments, links, pivot caches, metadata or embedded content. Exact repeated candidate values of four or more characters are also removed. Formula-bearing and hidden-data workbooks, ambiguous headers, macros, signatures or unsupported structures are refused. The output is independently reparsed: expected part allowlist, every retained value, absence of marked cells, zero supported cell candidates, and SHA-256 verified before browser download. Originals are untouched. This is not a full PII detector; unrecognized data may remain. Review the copy and do not treat it as certified anonymization.
+
+Metadata cleanup and PDF manual raster redaction remain separate actions. Content cleanup for other document formats is not yet available.
 
 ## Clean metadata and download
 

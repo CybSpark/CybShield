@@ -26,7 +26,7 @@ class PDFTests(unittest.TestCase):
             self.assertEqual(path.read_bytes(), before)
         self.assertEqual(report["status"], "review", report)
         self.assertEqual(report["format"], "PDF")
-        self.assertEqual(report["version"], "1.0.0-rc.4")
+        self.assertEqual(report["version"], "1.0.0-rc.5")
         self.assertEqual(report["sha256"], hashlib.sha256(data).hexdigest())
         codes = {f["code"] for f in report["findings"]}
         self.assertTrue({"PDF_PROPERTIES","PDF_ATTACHMENT","PDF_JAVASCRIPT","PDF_ANNOTATION",

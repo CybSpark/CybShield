@@ -2,7 +2,7 @@ name: Windows standalone
 on:
   workflow_call:
   push:
-    branches: [main]
+    branches: [main, preview/pii-content]
     paths:
       - 'cybshield.py'
       - 'pdf_inspector.py'
@@ -10,6 +10,8 @@ on:
       - 'worker_limits.py'
       - 'collect_licenses.py'
       - 'pii_patterns.py'
+      - 'xlsx_privacy.py'
+      - 'tests/test_xlsx_content.py'
       - 'web/**'
       - 'windows_launcher.py'
       - 'ui_tests/windows_smoke.py'

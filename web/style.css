@@ -471,3 +471,8 @@ main {
   .comparison-rules th:not(:first-child), .comparison-rules td { width: 22%; }
   .comparison-rules th, .comparison-rules td { padding-inline: 4px; }
 }
+
+.exact-locations {margin-top:0.35rem; padding:0.35rem 0.5rem; border:1px solid var(--line,#d4d8d8); border-radius:4px; font-size:0.85rem;}
+.exact-locations summary {cursor:pointer; overflow-wrap:anywhere;}
+.location-addresses {font-family:ui-monospace,Consolas,monospace; overflow-wrap:anywhere; margin:0.5rem 0; user-select:text;}
+.xlsx-content-actions {display:flex; flex-direction:column; align-items:flex-start; gap:0.5rem; padding:0.7rem 0; border-top:1px solid var(--line,#d4d8d8); width:100%;}
