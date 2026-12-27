@@ -931,6 +931,38 @@ def redact_docx_content(data,name):
         raise ScanError("Word text cleanup could not safely complete.") from exc
 
 
+MAX_WORD_PREVIEW_CHARS=4096
+MAX_WORD_PREVIEW_BYTES=32768
+
+def preview_docx_paragraph(data,name,paragraph):
+    """Return one masked paragraph only, never attach text to a report."""
+    if Path(file_name(name)).suffix.lower()!=".docx" or type(paragraph) is not int or not 1<=paragraph<=MAX_TEXT_UNITS:
+        raise ScanError("Invalid Word preview location.")
+    report=inspect_bytes(data,name)
+    if report["status"]=="incomplete" or not report.get("docx_content",{}).get("eligible"):
+        raise ScanError("Word preview unavailable for this document.")
+    location=f"paragraph:{paragraph}"
+    if not any(f["code"].startswith("PII_") and f["location"].lower()=="word/document.xml"
+               and location in f.get("detail_locations",[]) for f in report["findings"]):
+        raise ScanError("Word preview location is not a reported candidate.")
+    try:
+        with checked_archive(data) as archive:
+            known={canonical_part(i.filename)[0]:i for i in archive.infolist() if not i.is_dir()}
+            values=docx_privacy.read(archive,known,xml,MAX_XML)
+        if paragraph>len(values) or len(values[paragraph-1])>MAX_WORD_PREVIEW_CHARS:
+            raise ScanError("Word preview exceeds its text limit.")
+        masked,count,_=docx_privacy.redact([values[paragraph-1]])
+        # Refuse when no match was actually masked or another supported match remains.
+        if not count or count_patterns(masked[0]):
+            raise ScanError("Word preview could not safely mask the selected paragraph.")
+        content=masked[0].encode("utf-8")
+        if not content or len(content)>MAX_WORD_PREVIEW_BYTES:
+            raise ScanError("Word preview exceeds its text limit.")
+        return content,{"paragraph":paragraph,"sha256":report["sha256"]}
+    except (docx_privacy.Unsupported,*ARCHIVE_ERRORS) as exc:
+        raise ScanError("Word preview unavailable for this document.") from exc
+
+
 def incomplete_document(data, name, reason):
     basename = file_name(name)
     return {"name":basename, "format":FORMATS.get(Path(basename).suffix.lower(), ("Unknown", ""))[0],
@@ -948,6 +980,13 @@ def _office_worker(data, name, mode, groups, pipe):
             if mode == "inspect":
                 report = inspect_bytes(data, name)
                 send_result(pipe, {"report":report})
+            elif mode=="docx-preview":
+                try:
+                    content,meta=preview_docx_paragraph(data,name,groups)
+                except ScanError as exc:
+                    send_result(pipe,{"error":str(exc)})
+                    return
+                send_result(pipe,meta,content)
             elif mode in {"xlsx-redact","docx-redact"}:
                 try:
                     content,meta=(redact_xlsx_content if mode=="xlsx-redact" else redact_docx_content)(data,name)
@@ -1054,6 +1093,23 @@ def redact_docx_document(data,name):
         raise ScanError("Word cleanup worker refused; no copy produced.") from exc
 
 
+def preview_docx_document(data,name,paragraph):
+    if Path(file_name(name)).suffix.lower()!=".docx" or len(data)>MAX_FILE:
+        raise ScanError("Word preview requires ordinary DOCX.")
+    try:
+        meta,content=call_worker(_office_worker,(data,name,"docx-preview",paragraph),OFFICE_INSPECT_TIMEOUT)
+        if not isinstance(meta,dict): raise WorkerError("Invalid Word preview result.")
+        if meta.get("error"): raise ScanError(meta["error"])
+        if (not content or len(content)>MAX_WORD_PREVIEW_BYTES or meta.get("paragraph")!=paragraph
+                or meta.get("sha256")!=hashlib.sha256(data).hexdigest()):
+            raise WorkerError("Word preview verification failed.")
+        # Worker returns masked UTF-8 bytes only. Do not retain, log or return the original.
+        content.decode("utf-8",errors="strict")
+        return content,meta
+    except (WorkerError,UnicodeError) as exc:
+        raise ScanError("Word preview worker could not complete.") from exc
+
+
 def inspect_path(path):
     p = Path(path)
     try:
@@ -1146,7 +1202,7 @@ class App(BaseHTTPRequestHandler):
         if not self.local_host() or not hmac.compare_digest(self.headers.get("X-CybShield-Token", ""), TOKEN):
             return self.json(403, {"error": "Invalid session or host."})
         route = urlsplit(self.path).path
-        if route not in {"/api/inspect", "/api/clean", "/api/pdf/preview", "/api/pdf/redact", "/api/xlsx/redact", "/api/docx/redact"}:
+        if route not in {"/api/inspect", "/api/clean", "/api/pdf/preview", "/api/pdf/redact", "/api/xlsx/redact", "/api/docx/redact", "/api/docx/preview"}:
             return self.json(404, {"error": "Not found."})
         try:
             length = int(self.headers.get("Content-Length", "0"))
@@ -1178,6 +1234,16 @@ class App(BaseHTTPRequestHandler):
                 return self.json(200, inspect_document(data, name))
             if not hmac.compare_digest(self.headers.get("X-CybShield-SHA256", ""), hashlib.sha256(data).hexdigest()):
                 return self.json(409, {"error": "Source file changed; inspect it again."})
+            if route=="/api/docx/preview":
+                raw=self.headers.get("X-CybShield-Paragraph","")
+                if not re.fullmatch(r"[1-9][0-9]{0,5}",raw):
+                    return self.json(422,{"error":"Invalid Word preview location."})
+                try:
+                    content,meta=preview_docx_document(data,name,int(raw))
+                    return self.output(200,content,"text/plain; charset=utf-8",{
+                        "X-CybShield-Paragraph":meta["paragraph"],"X-CybShield-Original-SHA256":meta["sha256"]})
+                except ScanError as exc:
+                    return self.json(422,{"error":str(exc)})
             if route=="/api/docx/redact":
                 if self.headers.get("X-CybShield-Review-Confirmed")!="yes":
                     return self.json(422,{"error":"Confirm text-only DOCX copy and review limitations."})

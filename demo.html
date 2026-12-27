@@ -483,6 +483,15 @@ main {
 .exact-locations summary {cursor:pointer; overflow-wrap:anywhere;}
 .location-addresses {font-family:ui-monospace,Consolas,monospace; overflow-wrap:anywhere; margin:0.5rem 0; user-select:text;}
 .xlsx-content-actions {display:flex; flex-direction:column; align-items:flex-start; gap:0.5rem; padding:0.7rem 0; border-top:1px solid var(--line,#d4d8d8); width:100%;}
+
+.word-preview-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin: 8px 0; }
+.word-preview-controls label { display: grid; gap: 4px; font-size: 13px; }
+.word-preview-controls select { max-width: 100%; }
+#word-preview-dialog { width: min(620px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow: auto; padding: 18px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--text); }
+#word-preview-dialog::backdrop { background: #20272F88; }
+.word-preview-location { font-size: 14px; font-weight: 600; margin: 8px 0; }
+.word-preview-text { white-space: pre-wrap; overflow-wrap: anywhere; min-height: 48px; border: 1px solid var(--border); border-radius: 4px; padding: 12px; margin: 12px 0; }
+.word-preview-controls select:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 </style>
 </head>
 <body>
@@ -638,6 +647,8 @@ Object.assign(en,{rowLocation:"Row",columnLocation:"Columns",propertyLocation:"P
 Object.assign(ru,{rowLocation:"Строка",columnLocation:"Столбцы",propertyLocation:"Свойство",xlsxContent:"Персональные данные в ячейках",xlsxRemove:"Удалить ПДн в копии XLSX",xlsxDetail:"Создаёт новую книгу только со значениями. Выявленные ячейки очищаются; оформление, исходные имена листов, формулы, комментарии, изображения, кэши и метаданные не копируются. Книги с формулами, скрытыми данными или неподдерживаемой структурой отклоняются.",xlsxReady:"Выявлено ячеек",xlsxNoCandidates:"Поддерживаемые правила не выявили ячеек.",xlsxUnavailable:"Очистка содержимого этой книги недоступна. Проверьте замечания вручную.",xlsxConfirm:"Создать отдельную XLSX-копию только со значениями, удалив все выявленные ячейки? Оригинал останется неизменным. Оформление, имена листов и другие возможности Excel не сохраняются. Проверьте копию перед передачей. Это не гарантия обезличивания.",xlsxWorking:"Удаляем выявленные ячейки и проверяем новую книгу…",xlsxDone:"Проверенная XLSX-копия скачана. Удалено ячеек",xlsxFailed:"Не удалось создать проверенную XLSX-копию",xlsxRemaining:"Осталось выявляемых ячеек",specificLocations:"Точные места",locationOmitted:"Другие места не показаны (лимит отчёта)",worksheet:"Лист",paragraph:"Абзац",commentLocation:"Комментарий",pdfPage:"Страница PDF",mainDocument:"Основной документ",copyLocations:"Копировать места",copiedLocations:"Скопировано",navigateCells:"Откройте лист по его порядку и введите адрес в поле имени Excel слева от строки формул.",navigateParagraph:"Номер абзаца относится к части XML документа, а не к номеру печатной страницы."});
 Object.assign(en,{docxContent:"Personal data in Word text",docxRemove:"Remove personal data in DOCX copy",docxConfirm:"Create a separate text-only DOCX with recognized matches replaced? Formatting is removed; review all remaining text. This is not complete anonymization.",docxDetail:"Plain paragraphs only. Recognized text matches are replaced; original formatting, metadata and unused parts are not copied.",docxUnavailable:"Text cleanup is unavailable for complex Word documents (tables, fields, comments, images, tracked changes or unsupported structures).",docxNoCandidates:"No supported text candidates detected.",docxReady:"Matches to replace",docxDone:"Word copy verified",docxWorking:"Creating Word copy",docxFailed:"Word copy was not created",docxRemaining:"Recognized remaining matches"});
 Object.assign(ru,{docxContent:"Персональные данные в тексте Word",docxRemove:"Удалить ПДн в копии DOCX",docxConfirm:"Создать отдельный DOCX только с текстом и заменой выявленных совпадений? Оформление будет удалено. Проверьте весь оставшийся текст. Это не полное обезличивание.",docxDetail:"Только обычные абзацы. Совпадения заменяются; исходное оформление, метаданные и неиспользуемые части не копируются.",docxUnavailable:"Для сложных документов Word (таблицы, поля, комментарии, изображения, исправления и неподдерживаемые структуры) очистка недоступна.",docxNoCandidates:"Поддерживаемые признаки в тексте не выявлены.",docxReady:"Совпадений для замены",docxDone:"Копия Word проверена",docxWorking:"Создание копии Word",docxFailed:"Копия Word не создана",docxRemaining:"Оставшиеся распознанные совпадения"});
+Object.assign(en,{showLocation:"Show location",wordPreviewTitle:"Word paragraph preview",previewWarning:"Only recognized matches are masked. Other personal data may remain in the surrounding text. This preview stays local and is not included in reports. Do not share screenshots.",previewLoading:"Reading the selected paragraph…",previewFailed:"The selected paragraph could not be previewed safely.",paragraphChoice:"Choose paragraph"});
+Object.assign(ru,{showLocation:"Показать место",wordPreviewTitle:"Просмотр абзаца Word",previewWarning:"Скрыты только распознанные совпадения. В окружающем тексте могут остаться другие ПДн. Просмотр локальный, в отчёт текст не включается. Не передавайте скриншоты.",previewLoading:"Чтение выбранного абзаца…",previewFailed:"Не удалось безопасно показать выбранный абзац.",paragraphChoice:"Выберите абзац"});
 const VERSION="1.0.0-rc.5", MAX_FILE_BYTES=32*1024*1024, MAX_COMPARISON=64*1024, MAX_MANIFEST=4*1024*1024;
 const MAX_SESSION_REPORT_BYTES=16*1024*1024, MAX_REPORT_BYTES=8*1024*1024, MAX_SESSION_FINDINGS=20000, FINDINGS_PAGE=50;
 const groupKeys={identity:"groupIdentity",description:"groupDescription",organization:"groupOrganization",printing:"groupPrinting"};
@@ -732,7 +743,7 @@ function friendlyDetail(detail){
  if(/^property:[A-Za-z]+$/.test(detail))return t("propertyLocation")+" "+detail.slice(9);
  return detail;
 }
-function renderExactLocations(node,f){
+function renderExactLocations(node,f,r){
  const list=Array.isArray(f.detail_locations)?f.detail_locations.filter(x=>typeof x==="string"&&x.length<=40).slice(0,100):[];
  const total=Number.isSafeInteger(f.detail_locations_total)?f.detail_locations_total:list.length;
  if(!list.length&&!total)return;
@@ -743,6 +754,18 @@ function renderExactLocations(node,f){
  else if(list.some(x=>x.startsWith("paragraph:")))details.append(el("small",t("navigateParagraph")));
  const addresses=el("div",list.map(friendlyDetail).join(", "),"location-addresses");
  details.append(addresses);
+ if(docxEligible(r)&&f.location?.toLowerCase()==="word/document.xml"&&f.code?.startsWith("PII_")){
+   const paragraphs=list.filter(x=>/^paragraph:[1-9]\d{0,5}$/.test(x));
+   if(paragraphs.length){
+     const control=el("div",undefined,"word-preview-controls");
+     const choice=el("label",t("paragraphChoice")),select=el("select");
+     for(const p of paragraphs){const option=el("option",friendlyDetail(p));option.value=p.split(":")[1];select.append(option)}
+     choice.append(select);
+     const go=el("button",t("showLocation"),"secondary");go.type="button";go.disabled=busy;
+     go.addEventListener("click",()=>showWordParagraph(r,Number(select.value),go));
+     control.append(choice,go);details.append(control);
+   }
+ }
  if(total>list.length)details.append(el("small",t("locationOmitted")+": "+(total-list.length)));
  if(list.length&&navigator.clipboard){
    const b=el("button",t("copyLocations"),"secondary");
@@ -758,7 +781,7 @@ function renderFindings(body,r){
  for(const f of r.findings.slice(start,end)){
    const item=el("div",undefined,"finding"), text=el("div");
    text.append(el("strong",lang==="ru"?f.title_ru:f.title),el("small",friendlyLocation(f.location)+" · "+f.code));
-   renderExactLocations(text,f);
+   renderExactLocations(text,f,r);
    item.append(el("span",t(f.severity),"chip "+f.severity),text,el("span","×"+f.count,"finding-count"));
    body.append(item);
  }

@@ -148,3 +148,5 @@ Actual RC4 Chromium acceptance screenshot (CI run 51665704875), with synthetic d
 ### Experimental Word text cleanup (preview branch)
 
 Ordinary DOCX paragraphs can be exported into a separate plain-text DOCX with supported pattern matches replaced by `[REDACTED]`, including matches split across text runs. Original formatting and package metadata are discarded; the source is unchanged. Tables, fields, images, comments, hidden/edited/protected content and unsupported structures prevent cleanup. Review remaining text; pattern matching is not complete anonymization and may miss unlabelled repeats.
+
+For eligible plain DOCX findings, expand exact locations, pick a paragraph, and click **Show location**. The local preview masks recognized matches; other sensitive context may remain. Preview text is never included in the exported JSON/CSV report. Unsupported structures and incomplete scans do not enable preview.

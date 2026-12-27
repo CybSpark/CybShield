@@ -476,3 +476,12 @@ main {
 .exact-locations summary {cursor:pointer; overflow-wrap:anywhere;}
 .location-addresses {font-family:ui-monospace,Consolas,monospace; overflow-wrap:anywhere; margin:0.5rem 0; user-select:text;}
 .xlsx-content-actions {display:flex; flex-direction:column; align-items:flex-start; gap:0.5rem; padding:0.7rem 0; border-top:1px solid var(--line,#d4d8d8); width:100%;}
+
+.word-preview-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin: 8px 0; }
+.word-preview-controls label { display: grid; gap: 4px; font-size: 13px; }
+.word-preview-controls select { max-width: 100%; }
+#word-preview-dialog { width: min(620px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow: auto; padding: 18px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--text); }
+#word-preview-dialog::backdrop { background: #20272F88; }
+.word-preview-location { font-size: 14px; font-weight: 600; margin: 8px 0; }
+.word-preview-text { white-space: pre-wrap; overflow-wrap: anywhere; min-height: 48px; border: 1px solid var(--border); border-radius: 4px; padding: 12px; margin: 12px 0; }
+.word-preview-controls select:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }

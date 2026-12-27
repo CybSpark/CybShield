@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests"))
 from pdf_fixture import PRIVATE, synthetic_pdf, MAIL, text_pdf
 from test_xlsx_content import fixture as xlsx_fixture
 from test_docx_content import source as word_fixture, MARKER as WORD_MARKER
+from test_word_location import independent_word
 
 exe = Path(sys.argv[1]).resolve()
 with socket.socket() as sock:
@@ -129,6 +130,19 @@ try:
         assert exc.code==422
     else:
         raise AssertionError("Unsupported Word table was not refused")
+    independent=independent_word()
+    loc_headers={"X-CybShield-Token":token,"X-File-Name":"independent.docx",
+                 "X-CybShield-SHA256":hashlib.sha256(independent).hexdigest(),
+                 "X-CybShield-Paragraph":"4"}
+    with urlopen(Request(base+"/api/docx/preview",data=independent,headers=loc_headers),timeout=60) as resp:
+        assert resp.headers["Cache-Control"]=="no-store" and resp.headers["X-CybShield-Paragraph"]=="4"
+        assert resp.read()==b"Contact: [REDACTED]; keep suffix."
+    try:
+        urlopen(Request(base+"/api/docx/preview",data=independent,headers={**loc_headers,"X-CybShield-Paragraph":"3"}),timeout=60)
+    except HTTPError as exc:
+        assert exc.code==422
+    else:
+        raise AssertionError("Unreported paragraph was previewed")
     pdf=synthetic_pdf()
     req=Request(base + "/api/inspect", data=pdf, headers={
         "X-CybShield-Token": token, "X-File-Name": "synthetic.pdf"

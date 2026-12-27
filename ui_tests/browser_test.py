@@ -14,6 +14,7 @@ from pdf_fixture import PRIVATE, synthetic_pdf, MAIL, text_pdf
 from cybshield import App, ThreadingHTTPServer, inspect_bytes
 from test_xlsx_content import fixture as content_fixture
 from test_docx_content import source as word_content_fixture, MARKER as WORD_MARKER
+from test_word_location import independent_word
 from playwright.sync_api import sync_playwright, expect
 
 
@@ -162,6 +163,33 @@ def main():
             page.locator("#files").set_input_files({"name":"complex.docx","mimeType":"application/vnd.openxmlformats-officedocument.wordprocessingml.document","buffer":word_content_fixture(unsupported="table")})
             expect(page.locator("#results")).to_contain_text("очистка недоступна",timeout=20000)
             expect(page.get_by_role("button",name="Удалить ПДн в копии DOCX")).to_have_count(0)
+            expect(page.get_by_role("button",name="Показать место")).to_have_count(0)
+            page.locator("#clear").click()
+            # Independent Writer-authored input: blank paragraph, repeated text,
+            # and email split across three runs. Keyboard opens exact local preview.
+            page.locator("#files").set_input_files({"name":"location.docx","mimeType":"application/vnd.openxmlformats-officedocument.wordprocessingml.document","buffer":independent_word()})
+            expect(page.locator("#results")).to_contain_text("Абзац 4",timeout=20000)
+            page.locator(".exact-locations").first.locator("summary").click()
+            button=page.get_by_role("button",name="Показать место")
+            expect(button).to_be_visible()
+            button.focus();page.keyboard.press("Enter")
+            dialog=page.locator("#word-preview-dialog")
+            expect(dialog).to_be_visible()
+            expect(dialog).to_contain_text("Абзац 4")
+            expect(dialog.locator(".word-preview-text")).to_have_text("Contact: [REDACTED]; keep suffix.",timeout=20000)
+            assert WORD_MARKER not in page.content()
+            assert "Repeat ordinary line" not in dialog.inner_text()
+            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+            page.screenshot(path=str(screens/"cybshield-word-location-mobile.png"),full_page=True)
+            page.keyboard.press("Escape")
+            expect(dialog).to_have_count(0)
+            expect(button).to_be_focused()
+            assert "keep suffix" not in page.content()
+            for export_id in ("#export","#csv"):
+                with page.expect_download() as exported_location:
+                    page.locator(export_id).click()
+                raw=Path(exported_location.value.path()).read_bytes()
+                assert WORD_MARKER.encode() not in raw and b"keep suffix" not in raw
             page.locator("#clear").click()
             xlsx_data=content_fixture()
             page.locator("#files").set_input_files({"name":"synthetic-private.xlsx","mimeType":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","buffer":xlsx_data})
