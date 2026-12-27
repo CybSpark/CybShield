@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests"))
 from pdf_fixture import PRIVATE, synthetic_pdf, MAIL, text_pdf
 from test_xlsx_content import fixture as xlsx_fixture
+from test_docx_content import source as word_fixture, MARKER as WORD_MARKER
 
 exe = Path(sys.argv[1]).resolve()
 with socket.socket() as sock:
@@ -98,6 +99,36 @@ try:
     with zipfile.ZipFile(io.BytesIO(xlsx_out)) as z:
         assert set(z.namelist())=={"[Content_Types].xml","_rels/.rels","xl/workbook.xml","xl/_rels/workbook.xml.rels","xl/worksheets/sheet1.xml"}
         assert b"demo@example.invalid" not in b"".join(z.read(n) for n in z.namelist())
+    word=word_fixture()
+    word_headers={"X-CybShield-Token":token,"X-File-Name":"synthetic.docx",
+                  "X-CybShield-SHA256":hashlib.sha256(word).hexdigest()}
+    with urlopen(Request(base+"/api/inspect",data=word,headers=word_headers),timeout=30) as resp:
+        report=json.load(resp)
+    assert report["docx_content"]["eligible"] and report["docx_content"]["matches"]==1
+    assert any("paragraph:2" in f.get("detail_locations",[]) for f in report["findings"])
+    assert WORD_MARKER not in json.dumps(report)
+    with urlopen(Request(base+"/api/docx/redact",data=word,headers={**word_headers,"X-CybShield-Review-Confirmed":"yes"}),timeout=60) as resp:
+        word_out=resp.read()
+        assert resp.headers["X-CybShield-Removed-Matches"]=="1"
+        assert resp.headers["X-CybShield-Cleaned-SHA256"]==hashlib.sha256(word_out).hexdigest()
+    from xml.etree import ElementTree as ET
+    from docx_privacy import W,q
+    with zipfile.ZipFile(io.BytesIO(word_out)) as z:
+        assert set(z.namelist())=={"[Content_Types].xml","_rels/.rels","word/document.xml"}
+        root=ET.fromstring(z.read("word/document.xml"))
+        assert ["".join(p.itertext()) for p in root.iter(q(W,"p"))]==["Intro","Contact: [REDACTED]; keep this.","Ordinary ending"]
+        assert WORD_MARKER.encode() not in b"".join(z.read(n) for n in z.namelist())
+    complex_word=word_fixture(unsupported="table")
+    complex_headers={**word_headers,"X-CybShield-SHA256":hashlib.sha256(complex_word).hexdigest()}
+    with urlopen(Request(base+"/api/inspect",data=complex_word,headers=complex_headers),timeout=30) as resp:
+        assert not json.load(resp)["docx_content"]["eligible"]
+    from urllib.error import HTTPError
+    try:
+        urlopen(Request(base+"/api/docx/redact",data=complex_word,headers={**complex_headers,"X-CybShield-Review-Confirmed":"yes"}),timeout=60)
+    except HTTPError as exc:
+        assert exc.code==422
+    else:
+        raise AssertionError("Unsupported Word table was not refused")
     pdf=synthetic_pdf()
     req=Request(base + "/api/inspect", data=pdf, headers={
         "X-CybShield-Token": token, "X-File-Name": "synthetic.pdf"
