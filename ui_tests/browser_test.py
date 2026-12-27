@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests"))
 from pdf_fixture import PRIVATE, synthetic_pdf, MAIL, text_pdf
 from cybshield import App, ThreadingHTTPServer, inspect_bytes
 from test_xlsx_content import fixture as content_fixture
+from test_docx_content import source as word_content_fixture, MARKER as WORD_MARKER
 from playwright.sync_api import sync_playwright, expect
 
 
@@ -138,6 +139,29 @@ def main():
             page.locator("#risk-filter").select_option("all")
             expect(page.locator("#batch-result")).to_contain_text("Очищенные копии собраны: 2")
             page.screenshot(path=str(screens/"cybshield-batch-mobile.png"),full_page=True)
+            page.locator("#clear").click()
+            word_data=word_content_fixture()
+            page.locator("#files").set_input_files({"name":"synthetic-private.docx","mimeType":"application/vnd.openxmlformats-officedocument.wordprocessingml.document","buffer":word_data})
+            expect(page.locator("#results")).to_contain_text("Совпадений для замены: 1",timeout=20000)
+            expect(page.locator("#results")).to_contain_text("Абзац 2")
+            assert WORD_MARKER not in page.locator("#results").inner_text()
+            page.once("dialog",lambda dialog:dialog.accept())
+            with page.expect_download() as word_download:
+                page.get_by_role("button",name="Удалить ПДн в копии DOCX").click()
+            assert word_download.value.suggested_filename=="cybshield-redacted.docx"
+            word_copy=Path(word_download.value.path()).read_bytes()
+            assert inspect_bytes(word_copy,"copy.docx")["docx_content"]["reason"]=="no_candidates"
+            with zipfile.ZipFile(io.BytesIO(word_copy)) as z:
+                from xml.etree import ElementTree as ET
+                from docx_privacy import W,q
+                root=ET.fromstring(z.read("word/document.xml"))
+                assert ["".join(p.itertext()) for p in root.iter(q(W,"p"))]==["Intro","Contact: [REDACTED]; keep this.","Ordinary ending"]
+            expect(page.locator(".xlsx-content-actions .cleanup-result")).to_contain_text("Копия Word проверена")
+            page.screenshot(path=str(screens/"cybshield-word-content-mobile.png"),full_page=True)
+            page.locator("#clear").click()
+            page.locator("#files").set_input_files({"name":"complex.docx","mimeType":"application/vnd.openxmlformats-officedocument.wordprocessingml.document","buffer":word_content_fixture(unsupported="table")})
+            expect(page.locator("#results")).to_contain_text("очистка недоступна",timeout=20000)
+            expect(page.get_by_role("button",name="Удалить ПДн в копии DOCX")).to_have_count(0)
             page.locator("#clear").click()
             xlsx_data=content_fixture()
             page.locator("#files").set_input_files({"name":"synthetic-private.xlsx","mimeType":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","buffer":xlsx_data})

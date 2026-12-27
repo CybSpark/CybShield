@@ -53,3 +53,17 @@ def count_units(units, *, max_chars=MAX_TEXT_CHARS, max_units=MAX_TEXT_UNITS):
         if text:
             counts.update(count_patterns(text))
     return counts,chars,False
+
+
+def match_spans(text):
+    """Union of local candidate spans; normalization preserves code-point offsets."""
+    normalized=text.translate(str.maketrans("０１２３４５６７８９＋＠．\u00a0\u202f","0123456789+@.  "))
+    spans=[m.span() for pattern in PATTERNS.values() for m in pattern.finditer(normalized)]
+    spans.extend(m.span() for m in CARD.finditer(normalized) if luhn(re.sub(r"[^0-9]","",m.group())))
+    merged=[]
+    for start,end in sorted(spans):
+        if merged and start<=merged[-1][1]:
+            merged[-1]=(merged[-1][0],max(end,merged[-1][1]))
+        else:
+            merged.append((start,end))
+    return merged

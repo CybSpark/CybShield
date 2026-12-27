@@ -144,3 +144,7 @@ Actual RC4 Chromium acceptance screenshot (CI run 51665704875), with synthetic d
 [Actual verified before/after comparison on a synthetic XLSX](docs/cybshield-cleanup-mobile-rc4.png)
 
 **For subsequent Windows x64 builds (CPython 3.12.10):** ten wheel inputs are pinned by SHA-256 to the previously verified official-wheel set. CI requires those hashes and validates the actual install report. This is a trust-on-first-use lock, not an independent upstream signature; the previously published release is unchanged. Bootstrap pip, OS and compiler are outside the lock.
+
+### Experimental Word text cleanup (preview branch)
+
+Ordinary DOCX paragraphs can be exported into a separate plain-text DOCX with supported pattern matches replaced by `[REDACTED]`, including matches split across text runs. Original formatting and package metadata are discarded; the source is unchanged. Tables, fields, images, comments, hidden/edited/protected content and unsupported structures prevent cleanup. Review remaining text; pattern matching is not complete anonymization and may miss unlabelled repeats.

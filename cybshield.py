@@ -31,6 +31,7 @@ from multiprocessing import freeze_support
 from pdf_inspector import inspect_pdf
 from pii_patterns import count_units, count_patterns, MAX_TEXT_CHARS, MAX_TEXT_UNITS
 import xlsx_privacy
+import docx_privacy
 from pdf_redact import run_redaction, RedactError
 from worker_limits import apply_memory_cap, call_worker, send_result, WorkerError
 
@@ -417,6 +418,8 @@ def inspect_bytes(data, name):
               "findings": [], "limitations": [], "parts_inspected": 0}
     if ext == ".xlsx":
         result["xlsx_content"] = {"eligible":False,"cells":0,"categories":{},"sheets":0,"reason":"unavailable"}
+    if ext == ".docx":
+        result["docx_content"] = {"eligible":False,"matches":0,"paragraphs":0,"reason":"unsupported_structure"}
     findings = Counter()
     detail_locations={}
     detail_totals=Counter()
@@ -599,6 +602,16 @@ def inspect_bytes(data, name):
                 elif family == "PowerPoint" and re.fullmatch(r"ppt/slides/slide\d+\.xml", n):
                     if str(attr(root, "show", "")).lower() in BOOL_FALSE:
                         add("HIDDEN_SLIDE", loc)
+            if ext == ".docx":
+                try:
+                    paragraphs=docx_privacy.read(archive,known,xml,MAX_XML)
+                    summary=docx_privacy.summary(paragraphs)
+                    if limits or any(code in {"SIGNATURE","VBA","HIDDEN_TEXT","TRACKED_CHANGES","EXTERNAL_REL","EXTERNAL_HYPERLINK","EMBEDDED","CUSTOM_XML"} for code,_ in findings):
+                        summary["eligible"]=False
+                        summary["reason"]="unsupported_structure"
+                    result["docx_content"]=summary
+                except (docx_privacy.Unsupported, ScanError, *ARCHIVE_ERRORS):
+                    pass
             if ext == ".xlsx":
                 try:
                     model=xlsx_privacy.read_model(archive,known,xml,MAX_XML)
@@ -888,6 +901,36 @@ def redact_xlsx_content(data, name):
         raise ScanError("Spreadsheet content cleanup could not safely complete.") from exc
 
 
+def redact_docx_content(data,name):
+    if Path(file_name(name)).suffix.lower()!=".docx":
+        raise ScanError("Content cleanup requires ordinary DOCX.")
+    before=inspect_bytes(data,name)
+    summary=before.get("docx_content",{})
+    if before["status"]=="incomplete" or not summary.get("eligible"):
+        raise ScanError("Word text cleanup refused: unsupported structure or no candidates.")
+    try:
+        with checked_archive(data) as archive:
+            known={canonical_part(i.filename)[0]:i for i in archive.infolist() if not i.is_dir()}
+            original=docx_privacy.read(archive,known,xml,MAX_XML)
+            cleaned,count,changed=docx_privacy.redact(original)
+        if count!=summary["matches"] or changed!=summary["paragraphs"]:
+            raise ScanError("Word candidate verification failed.")
+        output=docx_privacy.export(cleaned)
+        if len(output)>MAX_FILE: raise ScanError("Cleaned package exceeds size limit.")
+        with checked_archive(output) as verified:
+            known={canonical_part(i.filename)[0]:i for i in verified.infolist() if not i.is_dir()}
+            if set(known)!=docx_privacy.PARTS or docx_privacy.read(verified,known,xml,MAX_XML)!=cleaned:
+                raise ScanError("Word output verification failed.")
+        after=inspect_bytes(output,"cybshield-redacted.docx")
+        if after["status"]=="incomplete" or after.get("docx_content",{}).get("reason")!="no_candidates" or any(f["code"].startswith("PII_") for f in after["findings"]):
+            raise ScanError("Word copy failed independent inspection.")
+        return output,{"schema":"cybshield-docx-redaction-v1","version":VERSION,
+                       "original_sha256":before["sha256"],"copy_sha256":after["sha256"],
+                       "removed_matches":count,"remaining_matches":0,"paragraphs":changed}
+    except (docx_privacy.Unsupported,*ARCHIVE_ERRORS) as exc:
+        raise ScanError("Word text cleanup could not safely complete.") from exc
+
+
 def incomplete_document(data, name, reason):
     basename = file_name(name)
     return {"name":basename, "format":FORMATS.get(Path(basename).suffix.lower(), ("Unknown", ""))[0],
@@ -905,9 +948,9 @@ def _office_worker(data, name, mode, groups, pipe):
             if mode == "inspect":
                 report = inspect_bytes(data, name)
                 send_result(pipe, {"report":report})
-            elif mode == "xlsx-redact":
+            elif mode in {"xlsx-redact","docx-redact"}:
                 try:
-                    content,meta=redact_xlsx_content(data,name)
+                    content,meta=(redact_xlsx_content if mode=="xlsx-redact" else redact_docx_content)(data,name)
                 except ScanError as exc:
                     send_result(pipe,{"error":str(exc)})
                     return
@@ -991,6 +1034,24 @@ def redact_xlsx_document(data,name):
         return payload,meta
     except (WorkerError,KeyError) as exc:
         raise ScanError("Spreadsheet content cleanup worker could not complete within limits; no copy produced.") from exc
+
+
+def redact_docx_document(data,name):
+    if Path(file_name(name)).suffix.lower()!=".docx" or len(data)>MAX_FILE:
+        raise ScanError("Content cleanup requires ordinary DOCX.")
+    try:
+        meta,payload=call_worker(_office_worker,(data,name,"docx-redact",None),OFFICE_CLEAN_TIMEOUT)
+        if not isinstance(meta,dict): raise WorkerError("Invalid Word worker result.")
+        if meta.get("error"): raise ScanError(meta["error"])
+        if (not payload or meta["schema"]!="cybshield-docx-redaction-v1"
+                or meta["original_sha256"]!=hashlib.sha256(data).hexdigest()
+                or meta["copy_sha256"]!=hashlib.sha256(payload).hexdigest()
+                or not isinstance(meta["removed_matches"],int) or meta["removed_matches"]<1
+                or meta["remaining_matches"]!=0):
+            raise WorkerError("Word output digest verification failed.")
+        return payload,meta
+    except (WorkerError,KeyError) as exc:
+        raise ScanError("Word cleanup worker refused; no copy produced.") from exc
 
 
 def inspect_path(path):
@@ -1085,7 +1146,7 @@ class App(BaseHTTPRequestHandler):
         if not self.local_host() or not hmac.compare_digest(self.headers.get("X-CybShield-Token", ""), TOKEN):
             return self.json(403, {"error": "Invalid session or host."})
         route = urlsplit(self.path).path
-        if route not in {"/api/inspect", "/api/clean", "/api/pdf/preview", "/api/pdf/redact", "/api/xlsx/redact"}:
+        if route not in {"/api/inspect", "/api/clean", "/api/pdf/preview", "/api/pdf/redact", "/api/xlsx/redact", "/api/docx/redact"}:
             return self.json(404, {"error": "Not found."})
         try:
             length = int(self.headers.get("Content-Length", "0"))
@@ -1117,6 +1178,19 @@ class App(BaseHTTPRequestHandler):
                 return self.json(200, inspect_document(data, name))
             if not hmac.compare_digest(self.headers.get("X-CybShield-SHA256", ""), hashlib.sha256(data).hexdigest()):
                 return self.json(409, {"error": "Source file changed; inspect it again."})
+            if route=="/api/docx/redact":
+                if self.headers.get("X-CybShield-Review-Confirmed")!="yes":
+                    return self.json(422,{"error":"Confirm text-only DOCX copy and review limitations."})
+                try:
+                    content,meta=redact_docx_document(data,name)
+                    return self.output(200,content,"application/vnd.openxmlformats-officedocument.wordprocessingml.document",{
+                        "X-CybShield-Original-SHA256":meta["original_sha256"],
+                        "X-CybShield-Cleaned-SHA256":meta["copy_sha256"],
+                        "X-CybShield-Removed-Matches":meta["removed_matches"],
+                        "X-CybShield-Remaining-Matches":meta["remaining_matches"],
+                        "X-CybShield-Paragraphs":meta["paragraphs"]})
+                except ScanError as exc:
+                    return self.json(422,{"error":str(exc)})
             if route=="/api/xlsx/redact":
                 if self.headers.get("X-CybShield-Review-Confirmed")!="yes":
                     return self.json(422,{"error":"Confirm values-only XLSX copy and review limitations."})
