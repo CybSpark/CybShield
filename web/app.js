@@ -37,6 +37,10 @@ Object.assign(en,{showLocation:"Show location",wordPreviewTitle:"Word paragraph 
 Object.assign(ru,{showLocation:"Показать место",wordPreviewTitle:"Просмотр абзаца Word",previewWarning:"Скрыты только распознанные совпадения. В окружающем тексте могут остаться другие ПДн. Просмотр локальный, в отчёт текст не включается. Не передавайте скриншоты.",previewLoading:"Чтение выбранного абзаца…",previewFailed:"Не удалось безопасно показать выбранный абзац.",paragraphChoice:"Выберите абзац"});
 Object.assign(en,{wordSelect:"Select paragraphs to clean",wordSelected:"Clean selected paragraphs",wordSelectLimit:"Selection unavailable for over 100 affected paragraphs; inspect or clean all.",wordPartialConfirm:"Create a separate PARTIALLY cleaned DOCX? Unselected findings remain. Formatting and metadata are removed. Do not treat this copy as anonymized.",wordPartialDone:"Partial Word copy verified",wordContext:"Sensitive column",wordPattern:"Pattern match"});
 Object.assign(ru,{wordSelect:"Выбрать абзацы для очистки",wordSelected:"Очистить выбранные абзацы",wordSelectLimit:"При более чем 100 затронутых абзацах доступна только очистка всех находок.",wordPartialConfirm:"Создать отдельный ЧАСТИЧНО очищенный DOCX? Невыбранные находки останутся. Оформление и метаданные будут удалены. Не считайте копию обезличенной.",wordPartialDone:"Частичная копия Word проверена",wordContext:"Столбец ПДн",wordPattern:"Совпадение по шаблону"});
+Object.assign(en,{xlsxRecovery:"Create simplified cleaned copy",xlsxRecoveryDetail:"Only ordinary cell values are exported. Formulas (including cached results), hidden rows, columns and sheets are omitted. Hidden sheets become empty placeholders. Formatting, sheet names and metadata are removed. Check the copy before use.",xlsxRecoveryConfirm:"Create a simplified cleaned copy? Formulas, their results, hidden data and formatting will be omitted. This is a new file, not a fully anonymized or calculated workbook.",xlsxOmittedFormula:"Formula cells omitted",xlsxOmittedHidden:"Hidden static cells omitted",xlsxVisibleCandidates:"Ordinary candidate cells removed",xlsxBlockers:"Why normal cleanup is unavailable"});
+Object.assign(ru,{xlsxRecovery:"Создать упрощённую очищенную копию",xlsxRecoveryDetail:"Копируются только обычные значения. Формулы вместе с кэшированными результатами, скрытые строки, столбцы и листы исключаются. Скрытые листы заменяются пустыми. Оформление, имена листов и метаданные не переносятся. Проверьте копию перед использованием.",xlsxRecoveryConfirm:"Создать упрощённую очищенную копию? Формулы вместе с результатами, скрытые данные и оформление будут исключены. Это отдельный файл, не полностью обезличенная и не расчётная книга.",xlsxOmittedFormula:"Исключено ячеек с формулами",xlsxOmittedHidden:"Исключено скрытых обычных ячеек",xlsxVisibleCandidates:"Удаляемых обычных ячеек с ПДн",xlsxBlockers:"Почему обычная очистка недоступна"});
+const XLSX_BLOCKERS={formula:["Formula cells","Ячейки с формулами"],hidden_sheet:["Hidden sheets","Скрытые листы"],hidden_row:["Hidden rows","Скрытые строки"],hidden_column:["Hidden columns","Скрытые столбцы"],complex_formula:["Shared, array or complex formula","Общая, массивная или сложная формула"],ambiguous_header:["Conflicting header rows","Неоднозначные шапки таблиц"],cell_extension:["Unsupported cell extension","Неподдерживаемая структура ячеек"],protected:["Protected workbook or sheet","Защищённая книга или лист"],unknown_visibility:["Uncertain row visibility","Неопределённая видимость строк"],external:["External workbook relationship","Внешняя связь книги"],unsafe_package:["Signature, macro, external, embedded/cache or custom content","Подпись, макросы, внешние данные, вложения, кэш или нестандартное содержимое"],unsupported_package:["Unsupported workbook structure","Неподдерживаемая структура книги"],analysis_limit:["Cell or text analysis limits exceeded","Превышен лимит анализа ячеек или текста"],incomplete:["Inspection incomplete","Проверка неполная"]};
+function xlsxRecoveryEligible(r){const c=r.xlsx_content?.recovery;return !demo&&reportFiles.has(r)&&r.format==="Excel"&&r.status!=="incomplete"&&/\.xlsx$/i.test(r.name)&&c?.eligible===true&&[c.cells,c.omitted_formula,c.omitted_hidden].every(Number.isSafeInteger)&&c.cells>=0&&c.omitted_formula>=0&&c.omitted_hidden>=0&&(c.cells+c.omitted_hidden)>0}
 const VERSION="1.0.0-rc.5", MAX_FILE_BYTES=32*1024*1024, MAX_COMPARISON=64*1024, MAX_MANIFEST=4*1024*1024;
 const MAX_SESSION_REPORT_BYTES=16*1024*1024, MAX_REPORT_BYTES=8*1024*1024, MAX_SESSION_FINDINGS=20000, FINDINGS_PAGE=50;
 const groupKeys={identity:"groupIdentity",description:"groupDescription",organization:"groupOrganization",printing:"groupPrinting"};
@@ -271,9 +275,16 @@ function render(){
        if(xlsxEligible(r)){
          const action=el("button",t("xlsxRemove"),"primary");
          action.disabled=busy;action.addEventListener("click",()=>redactXlsx(r));contentPanel.append(action,el("small",t("xlsxDetail")));
-       }else contentPanel.append(el("small",t(cs.reason==="no_candidates"?"xlsxNoCandidates":"xlsxUnavailable")));
+       }else {
+         contentPanel.append(el("small",t(cs.reason==="no_candidates"?"xlsxNoCandidates":"xlsxUnavailable")));
+         if(Array.isArray(cs.blockers)&&cs.blockers.length)contentPanel.append(el("p",t("xlsxBlockers")+": "+cs.blockers.map(k=>XLSX_BLOCKERS[k]?.[lang==="ru"?1:0]||t("xlsxUnavailable")).join("; "),"limits"));
+         if(xlsxRecoveryEligible(r)){
+           const c=cs.recovery,action=el("button",t("xlsxRecovery"),"primary");action.disabled=busy;action.addEventListener("click",()=>redactXlsx(r,true));
+           contentPanel.append(el("small",t("xlsxVisibleCandidates")+": "+c.cells+" · "+t("xlsxOmittedFormula")+": "+c.omitted_formula+" · "+t("xlsxOmittedHidden")+": "+c.omitted_hidden),action,el("small",t("xlsxRecoveryDetail")));
+         }
+       }
        const result=xlsxResults.get(r);
-       if(result)contentPanel.append(el("p",result.error?t("xlsxFailed")+" · "+reasonText(result.error):t("xlsxDone")+": "+result.removed+" · "+t("xlsxRemaining")+": 0. "+t("cleanCaution"),result.error?"limits":"cleanup-result"));
+       if(result)contentPanel.append(el("p",result.error?t("xlsxFailed")+" · "+reasonText(result.error):t("xlsxDone")+": "+result.removed+" · "+t("xlsxRemaining")+": 0. "+(result.simplified?t("xlsxOmittedFormula")+": "+result.omittedFormula+". "+t("xlsxOmittedHidden")+": "+result.omittedHidden+". ":"")+t("cleanCaution"),result.error?"limits":"cleanup-result"));
        section.append(contentPanel);
      }
      if(r.format==="Word"&&r.docx_content){
@@ -391,12 +402,12 @@ function validComparison(meta,report,groups){
  const status=meta.rules.some(r=>r.after>0&&["high","review"].includes(r.severity))?"review":"no_findings";
  return !!autor&&seen.size===original.size&&before===meta.before&&after===meta.remaining&&bl===meta.before_locations&&al===meta.remaining_locations&&bp===meta.before_pii&&ap===meta.remaining_pii&&status===meta.copy_status;
 }
-async function redactXlsx(report){
- if(busy||!xlsxEligible(report)||!window.confirm(t("xlsxConfirm")))return;
- const file=reportFiles.get(report),cs=report.xlsx_content;
+async function redactXlsx(report,simplified=false){
+ if(busy||!(simplified?xlsxRecoveryEligible(report):xlsxEligible(report))||!window.confirm(t(simplified?"xlsxRecoveryConfirm":"xlsxConfirm")))return;
+ const file=reportFiles.get(report),cs=report.xlsx_content,counts=simplified?cs.recovery:{cells:cs.cells,omitted_formula:0,omitted_hidden:0};
  busy=true;xlsxResults.delete(report);progress("xlsxWorking");render();
  try{
-   const res=await fetch("/api/xlsx/redact",{method:"POST",headers:{"X-CybShield-Token":token,"X-File-Name":encodeURIComponent(file.name),"X-CybShield-SHA256":report.sha256,"X-CybShield-Review-Confirmed":"yes","Content-Type":"application/octet-stream"},body:file});
+   const res=await fetch("/api/xlsx/redact",{method:"POST",headers:{"X-CybShield-Token":token,"X-File-Name":encodeURIComponent(file.name),"X-CybShield-SHA256":report.sha256,"X-CybShield-Review-Confirmed":"yes","X-CybShield-XLSX-Mode":simplified?"visible-values":"strict","Content-Type":"application/octet-stream"},body:file});
    if(!res.ok){
      let err;try{boundedLength(res,16*1024);err=(await res.json()).error}catch{await res.body?.cancel().catch(()=>{})}
      throw Error(err||t("xlsxFailed"))
@@ -404,15 +415,15 @@ async function redactXlsx(report){
    const digest=res.headers.get("X-CybShield-Cleaned-SHA256");
    if(res.headers.get("Content-Type")!=="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"||
       res.headers.get("X-CybShield-Original-SHA256")!==report.sha256||!/^[a-f0-9]{64}$/.test(digest||"")||
-      res.headers.get("X-CybShield-Removed-Cells")!==String(cs.cells)||res.headers.get("X-CybShield-Remaining-Cells")!=="0"||
-      res.headers.get("X-CybShield-Sheets")!==String(cs.sheets)){await res.body?.cancel();throw Error(t("invalidComparison"))}
+      res.headers.get("X-CybShield-Removed-Cells")!==String(counts.cells)||res.headers.get("X-CybShield-Remaining-Cells")!=="0"||
+      res.headers.get("X-CybShield-Sheets")!==String(cs.sheets)||res.headers.get("X-CybShield-Omitted-Formula")!==String(counts.omitted_formula)||res.headers.get("X-CybShield-Omitted-Hidden")!==String(counts.omitted_hidden)){await res.body?.cancel();throw Error(t("invalidComparison"))}
    const length=boundedLength(res,MAX_FILE_BYTES),buffer=await res.arrayBuffer();
    if(buffer.byteLength!==length)throw Error(t("invalidComparison"));
    const actual=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",buffer)),x=>x.toString(16).padStart(2,"0")).join("");
    if(actual!==digest)throw Error(t("invalidComparison"));
-   downloadBlob("cybshield-redacted.xlsx",new Blob([buffer],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
-   xlsxResults.set(report,{removed:cs.cells,remaining:0,sha256:actual});
-   progress("xlsxDone",String(cs.cells))
+   downloadBlob(simplified?"cybshield-simplified.xlsx":"cybshield-redacted.xlsx",new Blob([buffer],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
+   xlsxResults.set(report,{removed:counts.cells,remaining:0,sha256:actual,simplified,omittedFormula:counts.omitted_formula,omittedHidden:counts.omitted_hidden});
+   progress("xlsxDone",String(counts.cells))
  }catch(error){xlsxResults.set(report,{error:String(error.message).slice(0,512)});progress("xlsxFailed")}
  finally{busy=false;render()}
 }

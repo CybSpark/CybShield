@@ -7,7 +7,7 @@ workbooks are refused for the first release instead of exposing hidden values
 or silently replacing formulas with stale caches.
 """
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from io import BytesIO
 from pathlib import PurePosixPath
 import re
@@ -135,12 +135,16 @@ class Sheet:
     cells: dict
     blocked: bool = False
     source_part: str = ""
+    blockers: set = field(default_factory=set)
+    hidden_cells: set = field(default_factory=set)
+    formula_count: int = 0
 
 
 @dataclass
 class Model:
     sheets: list[Sheet]
     blocked: bool = False
+    blockers: set = field(default_factory=set)
 
 
 def read_model(archive, known, parse_xml, max_xml):
@@ -169,6 +173,9 @@ def read_model(archive, known, parse_xml, max_xml):
     rels = part("xl/_rels/workbook.xml.rels", q(P, "Relationships"))
     targets = {}
     blocked = False
+    blockers=set()
+    if workbook.find(q(S,"workbookProtection")) is not None:
+        blocked=True;blockers.add("protected")
     for relationship in rels:
         if relationship.tag != q(P, "Relationship"):
             raise XLSXContentError("Malformed workbook relationships.")
@@ -176,7 +183,7 @@ def read_model(archive, known, parse_xml, max_xml):
         if not ident or ident in targets:
             raise XLSXContentError("Ambiguous workbook relationships.")
         if relationship.get("TargetMode", "").casefold() == "external":
-            blocked = True
+            blocked = True;blockers.add("external")
         targets[ident] = (kind, target, relationship.get("TargetMode", ""))
     if "xl/sharedstrings.xml" in known:
         root = part("xl/sharedstrings.xml", q(S, "sst"))
@@ -210,17 +217,28 @@ def read_model(archive, known, parse_xml, max_xml):
             raise XLSXContentError("Unsupported or duplicate worksheet part.")
         visited.add(target.lower())
         root = part(target, q(S, "worksheet"))
-        has_hidden = entry.get("state", "visible") != "visible"
-        # Flattening must never unexpectedly expose hidden rows or columns.
-        has_hidden |= any(n.get("hidden", "").casefold() not in {"", "0", "false", "off"}
-                          for kind in ("row", "col") for n in root.iter(q(S, kind)))
+        hidden_sheet=entry.get("state", "visible") != "visible"
+        sheet_blockers=set();hidden_columns=set();hidden_cells=set();formula_count=0
+        if hidden_sheet:sheet_blockers.add("hidden_sheet")
+        def hidden(node):
+            if node.get("hidden", "").casefold() not in {"", "0", "false", "off"}:return True
+            size=node.get("ht" if node.tag==q(S,"row") else "width","")
+            return bool(re.fullmatch(r"0+(?:\.0+)?",size))
+        for n in root.iter(q(S,"col")):
+            if hidden(n):
+                lo,hi=n.get("min",""),n.get("max","")
+                if not re.fullmatch(r"[1-9][0-9]{0,4}",lo) or not re.fullmatch(r"[1-9][0-9]{0,4}",hi) or not 1<=int(lo)<=int(hi)<=MAX_COL:
+                    raise XLSXContentError("Invalid hidden column range.")
+                hidden_columns.update(range(int(lo),int(hi)+1));sheet_blockers.add("hidden_column")
+        if any(hidden(n) for n in root.iter(q(S,"row"))):sheet_blockers.add("hidden_row")
+        if root.find(q(S,"sheetProtection")) is not None:sheet_blockers.add("protected")
+        if any(n.get("zeroHeight","").casefold() not in {"", "0", "false", "off"} for n in root.iter(q(S,"sheetFormatPr"))):sheet_blockers.add("unknown_visibility")
         contents=root.findall(q(S,"sheetData"))
         if len(contents)!=1:
             raise XLSXContentError("Missing or repeated sheet data.")
         content=contents[0]
         cells = {}
         seen = set()
-        has_formula = False
         for row in content:
             if row.tag != q(S, "row"):
                 raise XLSXContentError("Unsupported worksheet row structure.")
@@ -237,13 +255,14 @@ def read_model(archive, known, parse_xml, max_xml):
                 kinds=Counter(n.tag for n in item)
                 if any(tag not in {q(S,"f"),q(S,"v"),q(S,"is"),q(S,"extLst")} or count!=1 for tag,count in kinds.items()):
                     raise XLSXContentError("Unsupported or repeated spreadsheet value part.")
+                if q(S,"extLst") in kinds:sheet_blockers.add("cell_extension")
                 if q(S,"f") in kinds:
-                    has_formula=True
+                    formula_count+=1;sheet_blockers.add("formula")
+                    # No cached values are copied. Complex/shared/array formulas
+                    # may cover cells without an f node: do not flatten them.
+                    f=item.find(q(S,"f"))
+                    if f.attrib or len(f):sheet_blockers.add("complex_formula")
                     continue
-                if q(S,"extLst") in kinds:
-                    # An unknown cell extension may carry a value not represented
-                    # by the scalar node; don't silently drop it.
-                    has_formula=True
                 kind = item.get("t", "n")
                 if (kind=="inlineStr" and q(S,"v") in kinds) or (kind!="inlineStr" and q(S,"is") in kinds):
                     raise XLSXContentError("Conflicting spreadsheet cell types.")
@@ -279,12 +298,13 @@ def read_model(archive, known, parse_xml, max_xml):
                     raise XLSXContentError("Unsupported spreadsheet cell type.")
                 if value not in {None, ""}:
                     cells[(rownum, col)] = Cell(kind, add_chars(value))
-        sheets.append(Sheet(cells, bool(has_hidden or has_formula), target.lower()))
+                    if hidden_sheet or hidden(row) or col in hidden_columns:hidden_cells.add((rownum,col))
+        sheets.append(Sheet(cells,bool(sheet_blockers),target.lower(),sheet_blockers,hidden_cells,formula_count))
     # An unreferenced worksheet must not silently disappear from an export.
     all_worksheets = {n for n in known if re.fullmatch(r"xl/worksheets/sheet[0-9]+\.xml", n, re.I)}
     if visited != all_worksheets:
         raise XLSXContentError("Unreferenced or missing worksheet parts.")
-    return Model(sheets, blocked)
+    return Model(sheets,blocked,blockers)
 
 
 def detect(model):
@@ -312,7 +332,7 @@ def detect(model):
         if candidates:
             header_row, header = candidates[0]
             if any(other != header for _, other in candidates[1:]):
-                sheet.blocked = True
+                sheet.blocked = True;sheet.blockers.add("ambiguous_header")
         else:
             header_row, header = 0, {}
         preserved_headers = {(row, col) for row, labels in candidates if labels == header for col in labels}
@@ -357,12 +377,36 @@ def location_ranges(flags):
             yield code, f"{name}{start}" if start==last else f"{name}{start}:{name}{last}"
 
 
+def blocker_codes(model):
+    return sorted(model.blockers.union(*(sheet.blockers for sheet in model.sheets)))
+
+
+def recovery(model, marked):
+    """Explicit static-values copy. Never copy formulas/caches or hidden cells.
+
+    Original contextual detections are retained and unioned with detections in
+    the projected visible data. Generic empty sheets preserve sheet ordinals.
+    """
+    reasons=set(blocker_codes(model));allowed={"formula","hidden_sheet","hidden_row","hidden_column"}
+    if not reasons or reasons-allowed:return None
+    sheets=[Sheet({coord:cell for coord,cell in sheet.cells.items() if coord not in sheet.hidden_cells}) for sheet in model.sheets]
+    projected=Model(sheets);new=detect(projected)
+    if any(s.blocked for s in projected.sheets):return None
+    flags=[]
+    for sheet,before,after in zip(sheets,marked,new):
+        flags.append({**after,**{coord:code for coord,code in before.items() if coord in sheet.cells}})
+    omitted_formula=sum(s.formula_count for s in model.sheets);omitted_hidden=sum(len(s.hidden_cells) for s in model.sheets)
+    return projected,flags,{"eligible":bool(any(s.cells for s in sheets) and (sum(map(len,flags)) or (sum(map(len,marked)) and omitted_hidden))),"cells":sum(map(len,flags)),"omitted_formula":omitted_formula,"omitted_hidden":omitted_hidden}
+
+
 def summarize(model, marked):
     counts = Counter(code for sheet in marked for code in sheet.values())
     blocked = model.blocked or any(sheet.blocked for sheet in model.sheets)
+    projection=recovery(model,marked)
     return {"eligible": bool(counts) and not blocked, "cells": sum(counts.values()),
             "categories": dict(sorted(counts.items())), "sheets": len(model.sheets),
-            "reason": "unsupported_structure" if blocked else ("ready" if counts else "no_candidates")}
+            "reason": "unsupported_structure" if blocked else ("ready" if counts else "no_candidates"),
+            "blockers":blocker_codes(model),"recovery":projection[2] if projection else None}
 
 
 def xml_bytes(root):

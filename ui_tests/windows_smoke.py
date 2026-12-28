@@ -20,6 +20,7 @@ from test_docx_content import source as word_fixture, MARKER as WORD_MARKER
 from test_word_location import independent_word
 from test_word_tables import independent_table, modified as modified_table
 from test_word_context import source as context_source
+from test_xlsx_recovery import independent_recovery
 
 exe = Path(sys.argv[1]).resolve()
 with socket.socket() as sock:
@@ -102,6 +103,18 @@ try:
     with zipfile.ZipFile(io.BytesIO(xlsx_out)) as z:
         assert set(z.namelist())=={"[Content_Types].xml","_rels/.rels","xl/workbook.xml","xl/_rels/workbook.xml.rels","xl/worksheets/sheet1.xml"}
         assert b"demo@example.invalid" not in b"".join(z.read(n) for n in z.namelist())
+    recovery=independent_recovery()
+    recovery_headers={"X-CybShield-Token":token,"X-File-Name":"recovery.xlsx","X-CybShield-SHA256":hashlib.sha256(recovery).hexdigest(),"X-CybShield-Review-Confirmed":"yes"}
+    with urlopen(Request(base+"/api/inspect",data=recovery,headers=recovery_headers),timeout=30) as resp:
+        report=json.load(resp)
+    assert not report["xlsx_content"]["eligible"] and report["xlsx_content"]["recovery"]["eligible"]
+    assert report["xlsx_content"]["recovery"]["omitted_hidden"]==7
+    with urlopen(Request(base+"/api/xlsx/redact",data=recovery,headers={**recovery_headers,"X-CybShield-XLSX-Mode":"visible-values"}),timeout=60) as resp:
+        recovered=resp.read()
+        assert resp.headers["X-CybShield-Omitted-Formula"]=="1" and resp.headers["X-CybShield-Omitted-Hidden"]=="7"
+        assert resp.headers["X-CybShield-Cleaned-SHA256"]==hashlib.sha256(recovered).hexdigest()
+    with zipfile.ZipFile(io.BytesIO(recovered)) as z:
+        assert b"PRIVATE_" not in b"".join(z.read(n) for n in z.namelist())
     word=word_fixture()
     word_headers={"X-CybShield-Token":token,"X-File-Name":"synthetic.docx",
                   "X-CybShield-SHA256":hashlib.sha256(word).hexdigest()}

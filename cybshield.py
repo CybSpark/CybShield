@@ -418,7 +418,7 @@ def inspect_bytes(data, name):
               "bytes": len(data), "version": VERSION, "status": "incomplete",
               "findings": [], "limitations": [], "parts_inspected": 0}
     if ext == ".xlsx":
-        result["xlsx_content"] = {"eligible":False,"cells":0,"categories":{},"sheets":0,"reason":"unavailable"}
+        result["xlsx_content"] = {"eligible":False,"cells":0,"categories":{},"sheets":0,"reason":"unavailable","blockers":["unsupported_package"],"recovery":None}
     if ext == ".docx":
         result["docx_content"] = {"eligible":False,"matches":0,"paragraphs":0,"reason":"unsupported_structure"}
     findings = Counter()
@@ -628,6 +628,8 @@ def inspect_bytes(data, name):
                     if limits or any(code in {"SIGNATURE","VBA","EXTERNAL_WORKBOOK","EMBEDDED","PIVOT_CACHE","CUSTOM_XML"} for code,_ in findings):
                         summary["eligible"]=False
                         summary["reason"]="unsupported_structure"
+                        summary["blockers"]=sorted(set(summary["blockers"])|{"unsafe_package"})
+                        summary["recovery"]=None
                     result["xlsx_content"]=summary
                     for index, sheet in enumerate(model.sheets,1):
                         part=known[sheet.source_part].filename[:180]
@@ -641,7 +643,9 @@ def inspect_bytes(data, name):
                             add(code,location,count)
                         for code,address in xlsx_privacy.location_ranges(cell_flags):
                             add_detail(code,location,address)
-                except (xlsx_privacy.XLSXContentError, ScanError, *ARCHIVE_ERRORS):
+                except xlsx_privacy.XLSXContentError as exc:
+                    result["xlsx_content"]["blockers"]=["analysis_limit" if "limit" in str(exc).lower() or "too large" in str(exc).lower() else "unsupported_package"]
+                except (ScanError, *ARCHIVE_ERRORS):
                     # Keep existing metadata inspection independent: malformed or
                     # unsupported contextual sheets cannot authorize content cleanup.
                     pass
@@ -651,6 +655,8 @@ def inspect_bytes(data, name):
     if ext == ".xlsx" and limits:
         result["xlsx_content"]["eligible"]=False
         result["xlsx_content"]["reason"]="unavailable"
+        result["xlsx_content"]["recovery"]=None
+        result["xlsx_content"]["blockers"]=sorted(set(result["xlsx_content"].get("blockers",[]))|{"incomplete"})
     return finish()
 
 
@@ -854,13 +860,14 @@ def clean_metadata(data, name, groups=None, *, comparison=None):
     return result, removed, after
 
 
-def redact_xlsx_content(data, name):
+def redact_xlsx_content(data, name, simplified=False):
     """Create a fresh XLSX with identified cells physically absent, and verify."""
     if Path(file_name(name)).suffix.lower() != ".xlsx":
         raise ScanError("Content cleanup requires ordinary XLSX.")
     before=inspect_bytes(data,name)
     summary=before.get("xlsx_content",{})
-    if before["status"]=="incomplete" or not summary.get("eligible"):
+    recovery=summary.get("recovery") or {}
+    if before["status"]=="incomplete" or not (recovery.get("eligible") if simplified else summary.get("eligible")):
         raise ScanError("Content cleanup refused: workbook unsupported, uncertain or no candidate cells.")
     try:
         with checked_archive(data,verify_payload=False) as archive:
@@ -881,6 +888,11 @@ def redact_xlsx_content(data, name):
                             v=str(attr(node,k,"")).lower()
                             if "digital-signature" in v or "vbaproject" in v or "macroenabled" in v:
                                 raise ScanError("Signed or macro-enabled documents are not modified.")
+            omitted_formula=omitted_hidden=0;removed=summary["cells"]
+            if simplified:
+                projected=xlsx_privacy.recovery(model,flags)
+                if not projected or projected[2]!=recovery:raise ScanError("Spreadsheet recovery plan changed.")
+                model,flags,counts=projected;removed=counts["cells"];omitted_formula=counts["omitted_formula"];omitted_hidden=counts["omitted_hidden"]
             output, expected, allowed_parts=xlsx_privacy.export_copy(model,flags)
         if len(output)>MAX_FILE:
             raise ScanError("Cleaned package exceeds the compressed size limit.")
@@ -903,7 +915,7 @@ def redact_xlsx_content(data, name):
             raise ScanError("Spreadsheet copy failed independent inspection.")
         meta={"schema":"cybshield-xlsx-redaction-v1","version":VERSION,
               "original_sha256":before["sha256"],"copy_sha256":after["sha256"],
-              "removed_cells":summary["cells"],"remaining_cells":0,"sheets":summary["sheets"]}
+              "removed_cells":removed,"remaining_cells":0,"sheets":summary["sheets"],"omitted_formula":omitted_formula,"omitted_hidden":omitted_hidden}
         return output,meta
     except (xlsx_privacy.XLSXContentError,*ARCHIVE_ERRORS) as exc:
         raise ScanError("Spreadsheet content cleanup could not safely complete.") from exc
@@ -1002,7 +1014,7 @@ def _office_worker(data, name, mode, groups, pipe):
                 send_result(pipe,meta,content)
             elif mode in {"xlsx-redact","docx-redact"}:
                 try:
-                    content,meta=redact_xlsx_content(data,name) if mode=="xlsx-redact" else redact_docx_content(data,name,groups)
+                    content,meta=redact_xlsx_content(data,name,groups is True) if mode=="xlsx-redact" else redact_docx_content(data,name,groups)
                 except ScanError as exc:
                     send_result(pipe,{"error":str(exc)})
                     return
@@ -1068,11 +1080,11 @@ def clean_document(data, name, groups=None, *, include_comparison=False):
         raise ScanError("Office cleanup worker could not complete within limits; no copy produced.") from exc
 
 
-def redact_xlsx_document(data,name):
+def redact_xlsx_document(data,name,simplified=False):
     if Path(file_name(name)).suffix.lower()!=".xlsx" or len(data)>MAX_FILE:
         raise ScanError("Content cleanup requires ordinary XLSX.")
     try:
-        meta,payload=call_worker(_office_worker,(data,name,"xlsx-redact",None),OFFICE_CLEAN_TIMEOUT)
+        meta,payload=call_worker(_office_worker,(data,name,"xlsx-redact",simplified),OFFICE_CLEAN_TIMEOUT)
         if not isinstance(meta,dict):
             raise WorkerError("Invalid Office worker result.")
         if meta.get("error"):
@@ -1080,7 +1092,10 @@ def redact_xlsx_document(data,name):
         if (not payload or meta["schema"]!="cybshield-xlsx-redaction-v1"
                 or meta["original_sha256"]!=hashlib.sha256(data).hexdigest()
                 or meta["copy_sha256"]!=hashlib.sha256(payload).hexdigest()
-                or not isinstance(meta["removed_cells"],int) or meta["removed_cells"]<1
+                or type(meta["removed_cells"]) is not int or meta["removed_cells"]<(0 if simplified else 1)
+                or any(type(meta[k]) is not int or meta[k]<0 for k in ("omitted_formula","omitted_hidden"))
+                or (simplified and meta["removed_cells"]+meta["omitted_hidden"]<1)
+                or (not simplified and (meta["omitted_formula"] or meta["omitted_hidden"]))
                 or meta["remaining_cells"]!=0):
             raise WorkerError("Output digest verification failed.")
         return payload,meta
@@ -1279,13 +1294,15 @@ class App(BaseHTTPRequestHandler):
                 if self.headers.get("X-CybShield-Review-Confirmed")!="yes":
                     return self.json(422,{"error":"Confirm values-only XLSX copy and review limitations."})
                 try:
-                    content,meta=redact_xlsx_document(data,name)
+                    mode=self.headers.get("X-CybShield-XLSX-Mode", "strict")
+                    if mode not in {"strict","visible-values"}:raise ScanError("Unknown XLSX cleanup mode.")
+                    content,meta=redact_xlsx_document(data,name,mode=="visible-values")
                     return self.output(200,content,"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",{
                         "X-CybShield-Original-SHA256":meta["original_sha256"],
                         "X-CybShield-Cleaned-SHA256":meta["copy_sha256"],
                         "X-CybShield-Removed-Cells":meta["removed_cells"],
                         "X-CybShield-Remaining-Cells":meta["remaining_cells"],
-                        "X-CybShield-Sheets":meta["sheets"]})
+                        "X-CybShield-Sheets":meta["sheets"],"X-CybShield-Omitted-Formula":meta["omitted_formula"],"X-CybShield-Omitted-Hidden":meta["omitted_hidden"]})
                 except ScanError as exc:
                     return self.json(422,{"error":str(exc)})
             if route.startswith("/api/pdf/"):

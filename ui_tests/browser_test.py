@@ -17,6 +17,7 @@ from test_docx_content import source as word_content_fixture, MARKER as WORD_MAR
 from test_word_location import independent_word
 from test_word_tables import independent_table
 from test_word_context import source as context_source
+from test_xlsx_recovery import independent_recovery
 from playwright.sync_api import sync_playwright, expect
 
 
@@ -256,6 +257,20 @@ def main():
             expect(page.locator(".xlsx-content-actions .limits")).to_contain_text("Не удалось создать")
             assert len(downloads)==before_downloads
             page.unroute("**/api/xlsx/redact",corrupt_response)
+            page.locator("#clear").click()
+            page.locator("#files").set_input_files({"name":"recovery.xlsx","mimeType":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","buffer":independent_recovery()})
+            expect(page.locator("#results")).to_contain_text("Ячейки с формулами",timeout=20000)
+            expect(page.locator("#results")).to_contain_text("Исключено скрытых обычных ячеек: 7")
+            expect(page.get_by_role("button",name="Удалить ПДн в копии XLSX")).to_have_count(0)
+            page.once("dialog",lambda d:d.accept())
+            with page.expect_download() as simplified:
+                page.get_by_role("button",name="Создать упрощённую очищенную копию").click()
+            assert simplified.value.suggested_filename=="cybshield-simplified.xlsx"
+            simplified_bytes=Path(simplified.value.path()).read_bytes()
+            assert inspect_bytes(simplified_bytes,"simplified.xlsx")["xlsx_content"]["cells"]==0
+            with zipfile.ZipFile(io.BytesIO(simplified_bytes)) as z:
+                assert b"PRIVATE_" not in b"".join(z.read(n) for n in z.namelist())
+            expect(page.locator(".xlsx-content-actions .cleanup-result")).to_contain_text("Исключено ячеек с формулами: 1")
             page.locator("#clear").click()
             page.locator("#files").set_input_files({"name":"text.pdf","mimeType":"application/pdf","buffer":text_pdf()})
             expect(page.locator("#results")).to_contain_text("PII_EMAIL",timeout=20000)
