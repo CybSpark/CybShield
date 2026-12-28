@@ -1,5 +1,6 @@
-"""Conservative text-only DOCX copy. No original ZIP parts are copied."""
+"""Conservative DOCX text and simple table copy. No original ZIP parts are copied."""
 from io import BytesIO
+from dataclasses import dataclass
 from xml.etree import ElementTree as ET
 import zipfile
 from pii_patterns import match_spans, MAX_TEXT_CHARS, MAX_TEXT_UNITS
@@ -19,6 +20,44 @@ FMT={"b","bCs","i","iCs","u","sz","szCs","color","rFonts","lang","highlight","st
 PAR={"pStyle","jc","spacing","ind","keepNext","keepLines","widowControl","contextualSpacing","rPr","bidi","outlineLvl"}
 
 class Unsupported(ValueError): pass
+
+@dataclass(frozen=True)
+class Document:
+    paragraphs: tuple[str, ...]
+    # Each block is a paragraph index or a tuple of rows of cells of paragraph indices.
+    layout: tuple
+
+    def table_locations(self):
+        locations={}; table=0
+        for block in self.layout:
+            if isinstance(block,int): continue
+            table+=1
+            for row,cells in enumerate(block,1):
+                for col,indices in enumerate(cells,1):
+                    for i in indices:
+                        locations[f"paragraph:{i+1}"]=f"paragraph:{i+1}/table:{table}/row:{row}/cell:{col}"
+        return locations
+
+# Formatting is discarded, not copied. Permit only ordinary structural/visual
+# properties; refuse gridSpan/vMerge/hMerge, nesting, revision and conditional data.
+TABLE_FMT={"tblStyle","tblW","jc","tblCellSpacing","tblInd","tblBorders","shd","tblLayout","tblCellMar","tblLook","tblCaption","tblDescription"}
+ROW_FMT={"cantSplit","trHeight","tblHeader","tblCellSpacing","jc"}
+CELL_FMT={"tcW","tcBorders","shd","noWrap","tcMar","vAlign","hideMark"}
+BORDER_NAMES={"top","left","bottom","right","insideH","insideV","start","end","tl2br","tr2bl"}
+MARGIN_NAMES={"top","left","bottom","right","start","end"}
+MAX_TABLE_COLUMNS=63
+
+def table_props(node,allowed):
+    seen=set()
+    for child in node:
+        name=local(child.tag)
+        if child.tag!=q(W,name) or name not in allowed or name in seen:
+            raise Unsupported("Unsupported table properties")
+        seen.add(name)
+        nested=BORDER_NAMES if name.endswith("Borders") else MARGIN_NAMES if name.endswith("Mar") else set()
+        if any(c.tag not in {q(W,key) for key in nested} or len(c) for c in child):
+            raise Unsupported("Unsupported table property structure")
+
 
 def q(ns,name): return f"{{{ns}}}{name}"
 
@@ -52,22 +91,20 @@ def read(archive,known,parse,max_xml):
     bodies=root.findall(q(W,"body"))
     if root.tag!=q(W,"document") or len(bodies)!=1 or len(root)!=1:
         raise Unsupported("Unsupported document structure")
-    paragraphs=[]; chars=0
-    for p in bodies[0]:
-        if p.tag==q(W,"sectPr"):
-            # Reject header/footer references and other section-specific content.
-            if any(local(n.tag) not in {"pgSz","pgMar","cols","docGrid","type","titlePg","pgNumType","lnNumType","vAlign","paperSrc","textDirection","bidi","formProt","noEndnote","rtlGutter"} for n in p):
-                raise Unsupported("Unsupported section")
-            continue
-        if p.tag!=q(W,"p"): raise Unsupported("Only ordinary text paragraphs are supported")
+    paragraphs=[]; chars=0; layout=[]
+    def paragraph(p):
+        nonlocal chars
+        if p.tag!=q(W,"p"): raise Unsupported("Unsupported paragraph")
         if len(paragraphs)>=MAX_TEXT_UNITS: raise Unsupported("Paragraph limit")
         runs=[]
         for run in p:
             if run.tag==q(W,"pPr"):
                 for node in run:
                     if node.tag not in {q(W,key) for key in PAR}: raise Unsupported("Unsupported paragraph properties")
-                    if node.tag==q(W,"rPr") and any(x.tag not in {q(W,key) for key in FMT} or len(x) for x in node):
-                        raise Unsupported("Unsupported paragraph run properties")
+                    if node.tag==q(W,"rPr"):
+                        if any(x.tag not in {q(W,key) for key in FMT} or len(x) for x in node):
+                            raise Unsupported("Unsupported paragraph run properties")
+                    elif len(node): raise Unsupported("Unsupported nested paragraph properties")
                 continue
             if run.tag!=q(W,"r"): raise Unsupported("Unsupported run")
             for node in run:
@@ -81,7 +118,50 @@ def read(archive,known,parse,max_xml):
                     runs.append(text)
                 else: raise Unsupported("Unsupported visible text structure")
         paragraphs.append("".join(runs))
-    return paragraphs
+        return len(paragraphs)-1
+
+    def table(tbl):
+        rows=[]; grid=None; seen_props=False
+        for child in tbl:
+            if child.tag==q(W,"tblPr") and not rows and grid is None and not seen_props:
+                table_props(child,TABLE_FMT); seen_props=True
+            elif child.tag==q(W,"tblGrid") and not rows and grid is None:
+                if not 1<=len(child)<=MAX_TABLE_COLUMNS or any(c.tag!=q(W,"gridCol") or len(c) for c in child):
+                    raise Unsupported("Unsupported table grid")
+                grid=len(child)
+            elif child.tag==q(W,"tr") and grid is not None:
+                cells=[]; row_props=False
+                for item in child:
+                    if item.tag==q(W,"trPr") and not cells and not row_props:
+                        table_props(item,ROW_FMT); row_props=True
+                        continue
+                    if item.tag!=q(W,"tc"): raise Unsupported("Unsupported row structure")
+                    indices=[]; cell_props=False
+                    for content in item:
+                        if content.tag==q(W,"tcPr") and not indices and not cell_props:
+                            table_props(content,CELL_FMT); cell_props=True
+                            continue
+                        indices.append(paragraph(content))
+                    if not indices: raise Unsupported("Cell has no paragraph")
+                    cells.append(tuple(indices))
+                    if len(cells)>grid: raise Unsupported("Nonrectangular table")
+                if len(cells)!=grid: raise Unsupported("Nonrectangular table")
+                rows.append(tuple(cells))
+            else: raise Unsupported("Unsupported table structure")
+        if not rows: raise Unsupported("Table has no rows")
+        return tuple(rows)
+    sections=False
+    for p in bodies[0]:
+        if p.tag==q(W,"sectPr") and not sections:
+            if any(n.tag not in {q(W,key) for key in {"pgSz","pgMar","cols","docGrid","type","titlePg","pgNumType","lnNumType","vAlign","paperSrc","textDirection","bidi","formProt","noEndnote","rtlGutter"}} for n in p):
+                raise Unsupported("Unsupported section")
+            sections=True
+            continue
+        if sections: raise Unsupported("Content after final section")
+        if p.tag==q(W,"p"): layout.append(paragraph(p))
+        elif p.tag==q(W,"tbl"): layout.append(table(p))
+        else: raise Unsupported("Unsupported body structure")
+    return Document(tuple(paragraphs),tuple(layout))
 
 def redact(paragraphs):
     cleaned=[]; count=0; changed=0
@@ -100,7 +180,7 @@ def summary(paragraphs):
     _,count,changed=redact(paragraphs)
     return {"eligible":bool(count),"matches":count,"paragraphs":changed,"reason":"ready" if count else "no_candidates"}
 
-def export(paragraphs):
+def export(paragraphs,layout=None):
     # Explicit default namespaces are accepted by Office and LibreOffice.
     types=(f'<Types xmlns="{C}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
            '<Default Extension="xml" ContentType="application/xml"/>'
@@ -108,10 +188,26 @@ def export(paragraphs):
            '</Types>').encode()
     rels=(f'<Relationships xmlns="{P}"><Relationship Id="rId1" Type="{R}/officeDocument" Target="word/document.xml"/></Relationships>').encode()
     document=ET.Element(q(W,"document")); body=ET.SubElement(document,q(W,"body"))
-    for value in paragraphs:
-        p=ET.SubElement(body,q(W,"p"))
+    def append_paragraph(parent,value):
+        p=ET.SubElement(parent,q(W,"p"))
         r=ET.SubElement(p,q(W,"r"))
         ET.SubElement(r,q(W,"t"),{q(XML,"space"):"preserve"}).text=value
+    for block in range(len(paragraphs)) if layout is None else layout:
+        if isinstance(block,int):
+            append_paragraph(body,paragraphs[block]); continue
+        tbl=ET.SubElement(body,q(W,"tbl"))
+        prop=ET.SubElement(tbl,q(W,"tblPr"))
+        ET.SubElement(prop,q(W,"tblW"),{q(W,"w"):"0",q(W,"type"):"auto"})
+        borders=ET.SubElement(prop,q(W,"tblBorders"))
+        for edge in ("top","left","bottom","right","insideH","insideV"):
+            ET.SubElement(borders,q(W,edge),{q(W,"val"):"single",q(W,"sz"):"4",q(W,"color"):"auto"})
+        grid=ET.SubElement(tbl,q(W,"tblGrid"))
+        for _ in block[0]: ET.SubElement(grid,q(W,"gridCol"),{q(W,"w"):str(9000//len(block[0]))})
+        for row in block:
+            tr=ET.SubElement(tbl,q(W,"tr"))
+            for cell in row:
+                tc=ET.SubElement(tr,q(W,"tc"))
+                for i in cell: append_paragraph(tc,paragraphs[i])
     out=BytesIO()
     with zipfile.ZipFile(out,"w",compression=zipfile.ZIP_DEFLATED) as z:
         for name,blob in (("[Content_Types].xml",types),("_rels/.rels",rels),("word/document.xml",ET.tostring(document,encoding="utf-8",xml_declaration=True))):

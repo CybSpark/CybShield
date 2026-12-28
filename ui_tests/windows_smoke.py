@@ -18,6 +18,7 @@ from pdf_fixture import PRIVATE, synthetic_pdf, MAIL, text_pdf
 from test_xlsx_content import fixture as xlsx_fixture
 from test_docx_content import source as word_fixture, MARKER as WORD_MARKER
 from test_word_location import independent_word
+from test_word_tables import independent_table, modified as modified_table
 
 exe = Path(sys.argv[1]).resolve()
 with socket.socket() as sock:
@@ -143,6 +144,28 @@ try:
         assert exc.code==422
     else:
         raise AssertionError("Unreported paragraph was previewed")
+    table=independent_table()
+    table_headers={"X-CybShield-Token":token,"X-File-Name":"independent-table.docx","X-CybShield-SHA256":hashlib.sha256(table).hexdigest(),"X-CybShield-Paragraph":"5"}
+    with urlopen(Request(base+"/api/inspect",data=table,headers=table_headers),timeout=30) as resp:
+        report=json.load(resp)
+    assert report["docx_content"]["eligible"] and any("paragraph:5/table:1/row:2/cell:2" in f.get("detail_locations",[]) for f in report["findings"])
+    with urlopen(Request(base+"/api/docx/preview",data=table,headers=table_headers),timeout=60) as resp:
+        assert resp.read()==b"Contact: [REDACTED]; keep suffix."
+    with urlopen(Request(base+"/api/docx/redact",data=table,headers={**table_headers,"X-CybShield-Review-Confirmed":"yes"}),timeout=60) as resp:
+        table_out=resp.read()
+        assert resp.headers["X-CybShield-Cleaned-SHA256"]==hashlib.sha256(table_out).hexdigest()
+    with zipfile.ZipFile(io.BytesIO(table_out)) as z:
+        body=ET.fromstring(z.read("word/document.xml")).find(q(W,"body"))
+        assert [x.tag for x in body]==[q(W,"p"),q(W,"tbl"),q(W,"p")]
+        assert [["".join(c.itertext()) for c in r.findall(q(W,"tc"))] for r in body[1].findall(q(W,"tr"))]==[["Reference","Contact"],["Order 123","Contact: [REDACTED]; keep suffix."]]
+        assert WORD_MARKER.encode() not in b"".join(z.read(n) for n in z.namelist())
+    merged=modified_table("merge")
+    try:
+        urlopen(Request(base+"/api/docx/redact",data=merged,headers={**table_headers,"X-CybShield-SHA256":hashlib.sha256(merged).hexdigest(),"X-CybShield-Review-Confirmed":"yes"}),timeout=60)
+    except HTTPError as exc:
+        assert exc.code==422
+    else:
+        raise AssertionError("Merged Word table was not refused")
     pdf=synthetic_pdf()
     req=Request(base + "/api/inspect", data=pdf, headers={
         "X-CybShield-Token": token, "X-File-Name": "synthetic.pdf"

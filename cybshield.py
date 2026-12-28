@@ -604,8 +604,12 @@ def inspect_bytes(data, name):
                         add("HIDDEN_SLIDE", loc)
             if ext == ".docx":
                 try:
-                    paragraphs=docx_privacy.read(archive,known,xml,MAX_XML)
-                    summary=docx_privacy.summary(paragraphs)
+                    document=docx_privacy.read(archive,known,xml,MAX_XML)
+                    summary=docx_privacy.summary(document.paragraphs)
+                    table_locations=document.table_locations()
+                    for (code,loc),details in detail_locations.items():
+                        if code.startswith("PII_") and loc.lower()=="word/document.xml":
+                            details[:]=[table_locations.get(d,d) for d in details]
                     if limits or any(code in {"SIGNATURE","VBA","HIDDEN_TEXT","TRACKED_CHANGES","EXTERNAL_REL","EXTERNAL_HYPERLINK","EMBEDDED","CUSTOM_XML"} for code,_ in findings):
                         summary["eligible"]=False
                         summary["reason"]="unsupported_structure"
@@ -912,14 +916,14 @@ def redact_docx_content(data,name):
         with checked_archive(data) as archive:
             known={canonical_part(i.filename)[0]:i for i in archive.infolist() if not i.is_dir()}
             original=docx_privacy.read(archive,known,xml,MAX_XML)
-            cleaned,count,changed=docx_privacy.redact(original)
+            cleaned,count,changed=docx_privacy.redact(original.paragraphs)
         if count!=summary["matches"] or changed!=summary["paragraphs"]:
             raise ScanError("Word candidate verification failed.")
-        output=docx_privacy.export(cleaned)
+        output=docx_privacy.export(cleaned,original.layout)
         if len(output)>MAX_FILE: raise ScanError("Cleaned package exceeds size limit.")
         with checked_archive(output) as verified:
             known={canonical_part(i.filename)[0]:i for i in verified.infolist() if not i.is_dir()}
-            if set(known)!=docx_privacy.PARTS or docx_privacy.read(verified,known,xml,MAX_XML)!=cleaned:
+            if set(known)!=docx_privacy.PARTS or docx_privacy.read(verified,known,xml,MAX_XML)!=docx_privacy.Document(tuple(cleaned),original.layout):
                 raise ScanError("Word output verification failed.")
         after=inspect_bytes(output,"cybshield-redacted.docx")
         if after["status"]=="incomplete" or after.get("docx_content",{}).get("reason")!="no_candidates" or any(f["code"].startswith("PII_") for f in after["findings"]):
@@ -943,12 +947,12 @@ def preview_docx_paragraph(data,name,paragraph):
         raise ScanError("Word preview unavailable for this document.")
     location=f"paragraph:{paragraph}"
     if not any(f["code"].startswith("PII_") and f["location"].lower()=="word/document.xml"
-               and location in f.get("detail_locations",[]) for f in report["findings"]):
+               and any(d==location or d.startswith(location+"/table:") for d in f.get("detail_locations",[])) for f in report["findings"]):
         raise ScanError("Word preview location is not a reported candidate.")
     try:
         with checked_archive(data) as archive:
             known={canonical_part(i.filename)[0]:i for i in archive.infolist() if not i.is_dir()}
-            values=docx_privacy.read(archive,known,xml,MAX_XML)
+            values=docx_privacy.read(archive,known,xml,MAX_XML).paragraphs
         if paragraph>len(values) or len(values[paragraph-1])>MAX_WORD_PREVIEW_CHARS:
             raise ScanError("Word preview exceeds its text limit.")
         masked,count,_=docx_privacy.redact([values[paragraph-1]])

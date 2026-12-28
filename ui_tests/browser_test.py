@@ -15,6 +15,7 @@ from cybshield import App, ThreadingHTTPServer, inspect_bytes
 from test_xlsx_content import fixture as content_fixture
 from test_docx_content import source as word_content_fixture, MARKER as WORD_MARKER
 from test_word_location import independent_word
+from test_word_tables import independent_table
 from playwright.sync_api import sync_playwright, expect
 
 
@@ -190,6 +191,26 @@ def main():
                     page.locator(export_id).click()
                 raw=Path(exported_location.value.path()).read_bytes()
                 assert WORD_MARKER.encode() not in raw and b"keep suffix" not in raw
+            page.locator("#clear").click()
+            page.locator("#files").set_input_files({"name":"table.docx","mimeType":"application/vnd.openxmlformats-officedocument.wordprocessingml.document","buffer":independent_table()})
+            expect(page.locator("#results")).to_contain_text("Таблица 1 · Строка 2 · Ячейка 2 · Абзац 5",timeout=20000)
+            page.locator(".exact-locations").filter(has_text="Таблица 1").first.locator("summary").click()
+            page.get_by_role("button",name="Показать место").click()
+            dialog=page.locator("#word-preview-dialog")
+            expect(dialog).to_contain_text("Таблица 1 · Строка 2 · Ячейка 2 · Абзац 5")
+            expect(dialog.locator(".word-preview-text")).to_have_text("Contact: [REDACTED]; keep suffix.",timeout=20000)
+            page.keyboard.press("Escape")
+            expect(dialog).to_have_count(0)
+            page.once("dialog",lambda d:d.accept())
+            with page.expect_download() as downloaded_table:
+                page.get_by_role("button",name="Удалить ПДн в копии DOCX").click()
+            table_copy=Path(downloaded_table.value.path()).read_bytes()
+            with zipfile.ZipFile(io.BytesIO(table_copy)) as z:
+                body=ET.fromstring(z.read("word/document.xml")).find(q(W,"body"))
+                assert [x.tag for x in body]==[q(W,"p"),q(W,"tbl"),q(W,"p")]
+                assert [["".join(c.itertext()) for c in r.findall(q(W,"tc"))] for r in body[1].findall(q(W,"tr"))]==[["Reference","Contact"],["Order 123","Contact: [REDACTED]; keep suffix."]]
+                assert WORD_MARKER.encode() not in b"".join(z.read(n) for n in z.namelist())
+            expect(page.locator(".xlsx-content-actions .cleanup-result")).to_contain_text("Копия Word проверена")
             page.locator("#clear").click()
             xlsx_data=content_fixture()
             page.locator("#files").set_input_files({"name":"synthetic-private.xlsx","mimeType":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","buffer":xlsx_data})
