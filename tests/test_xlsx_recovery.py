@@ -22,6 +22,14 @@ def changed(source,kind):
     return out.getvalue()
 
 class RecoveryTests(unittest.TestCase):
+    def test_exclusive_and_distinct_ports(self):
+        first=ThreadingHTTPServer(('127.0.0.1',0),App)
+        try:
+            with self.assertRaises(OSError):ThreadingHTTPServer(('127.0.0.1',first.server_port),App)
+            second=ThreadingHTTPServer(('127.0.0.1',0),App)
+            try:self.assertNotEqual(second.server_port,first.server_port)
+            finally:second.server_close()
+        finally:first.server_close()
     def test_explicit_recovery(self):
         b=independent_recovery();digest=hashlib.sha256(b).hexdigest();r=inspect_document(b,'synthetic.xlsx')['xlsx_content'];self.assertFalse(r['eligible']);self.assertEqual(set(r['blockers']),{'formula','hidden_sheet','hidden_row','hidden_column'})
         plan=r['recovery'];self.assertTrue(plan['eligible']);self.assertEqual(plan['cells'],2);self.assertEqual(plan['omitted_formula'],1);self.assertEqual(plan['omitted_hidden'],7)

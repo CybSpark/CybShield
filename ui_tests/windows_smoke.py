@@ -42,6 +42,15 @@ try:
             if time.monotonic() >= deadline:
                 raise
             time.sleep(0.5)
+    duplicate=subprocess.Popen([str(exe),"serve","--port",str(port)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    try:
+        try:
+            assert duplicate.wait(timeout=45)!=0, "Second server exited without a bind failure"
+        except subprocess.TimeoutExpired:
+            subprocess.run(["taskkill","/T","/F","/PID",str(duplicate.pid)],check=False,capture_output=True)
+            raise AssertionError("Second server unexpectedly bound the same port")
+    finally:
+        if duplicate.poll() is None:duplicate.kill()
     assert "<title>CybShield" in html
     assert "1.0 RC5" in html
     assert "__TOKEN__" not in html

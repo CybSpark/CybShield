@@ -1167,6 +1167,14 @@ def make_csv(reports):
 
 class ThreadingHTTPServer(_ThreadingHTTPServer):
     request_queue_size = 8
+    # Windows SO_REUSEADDR may allow unrelated processes to bind the same
+    # loopback port and receive one another's requests. Never share a port.
+    allow_reuse_address = False
+
+    def server_bind(self):
+        if sys.platform=="win32" and hasattr(socket,"SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET,socket.SO_EXCLUSIVEADDRUSE,1)
+        super().server_bind()
 
     def __init__(self, address, handler):
         self.connection_slots = threading.BoundedSemaphore(12)

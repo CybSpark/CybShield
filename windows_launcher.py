@@ -7,4 +7,4 @@ from cybshield import main
 if __name__ == "__main__":
     freeze_support()
     args = sys.argv[1:]
-    sys.exit(main(args or ["serve"], open_browser=not args))
+    sys.exit(main(args or ["serve", "--port", "0"], open_browser=not args))

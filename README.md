@@ -18,7 +18,7 @@ For the real scanner, double-click `start-windows.cmd` on Windows, or run `sh st
 
 ## Windows standalone executable (x64)
 
-Download `CybShield-Windows-x64.exe` and its SHA-256 checksum from [Releases](https://github.com/CybSpark/CybShield/releases). No Python installation is needed for the executable. Double-click to start the local server and open http://127.0.0.1:8791. Keep the console window open while working; press Ctrl+C to stop the server. File inspection stays local and originals are never modified.
+Download `CybShield-Windows-x64.exe` and its SHA-256 checksum from [Releases](https://github.com/CybSpark/CybShield/releases). No Python installation is needed for the executable. Double-click to start the local server on an exclusive automatically allocated loopback port and open that URL. CLI `serve --port 8791` remains available. Keep the console window open while working; press Ctrl+C to stop the server. File inspection stays local and originals are never modified.
 
 The executable is **unsigned** and may trigger Windows SmartScreen. Verify its SHA-256 against the published manifest before running; follow your organization's software approval policy. It is built and smoke-tested on a Windows GitHub Actions runner. Command-line options remain available: `CybShield-Windows-x64.exe --help`.
 
