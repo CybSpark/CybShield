@@ -147,3 +147,7 @@ preview. It shows a reported range and nearby schematic coordinates, never
 reads or displays cell values. Word paragraph preview remains the existing
 explicitly requested local modal with its warning. Document selection navigates
 the rendered reports; filters and export/cleanup scopes remain unchanged.
+
+The session summary, risk filters, and batch metadata actions open on demand so
+the first screen prioritizes the selected document's cleanup and findings.
+The summary always exposes the current filter and visible-file count.

@@ -61,7 +61,9 @@
           <button id="clear" class="secondary" disabled data-key="clear">Clear results</button>
         </div>
       </div>
-      <div class="metrics">
+      <details class="session-tools" id="session-tools">
+        <summary><span data-key="sessionTools">Summary, filters and batch cleanup</span><span id="shown-count" role="status" aria-live="polite"></span></summary>
+        <div class="metrics">
         <article><div data-key="files">Files inspected</div><b id="total">0</b><small data-key="batch">Current session</small></article>
         <article class="high"><div><span data-key="high">High priority</span></div><b id="high">0</b><small data-key="findingTypes">Finding locations</small></article>
         <article class="review"><div><span data-key="review">Review</span></div><b id="review">0</b><small data-key="reviewNote">Verify before sending</small></article>
@@ -100,9 +102,9 @@
           <option value="risk" data-key="orderRisk">Review priority first</option>
           <option value="input" data-key="orderInput">Original file order</option>
         </select></label>
-        <span id="shown-count" role="status" aria-live="polite"></span>
       </div>
       <p id="filter-note" class="result-note" data-key="filterNote" hidden>Filters change the display only. Exports and batch cleanup use all files.</p>
+      </details>
       <div id="empty" class="empty"><p data-key="empty">Add documents or try the synthetic demo.</p></div>
       <div id="filtered-empty" class="empty" hidden><p data-key="filteredEmpty">No files match this filter.</p></div>
       <div id="results"></div>

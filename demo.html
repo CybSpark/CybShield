@@ -629,6 +629,18 @@ main { max-width: 1680px; margin: 18px auto 28px; padding: 20px 24px; background
 .location-file { color: var(--muted); font-size: 12px; margin-bottom: 8px; }
 .report:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 @media (min-width: 1201px) { main { width: calc(100% - 32px); } }
+
+.session-tools { border-block: 1px solid var(--border); }
+.session-tools > summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: 7px; padding: 10px 16px; background: var(--subtle); font-size: 13px; font-weight: 600; color: var(--text); }
+.session-tools > summary::before { content: ""; width: 7px; height: 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); margin-right: 3px; flex: 0 0 7px; }
+.session-tools[open] > summary::before { transform: rotate(45deg); }
+.session-tools summary::-webkit-details-marker { display:none; }
+.session-tools #shown-count { font-weight: 400; padding: 0; overflow-wrap: anywhere; }
+.session-tools .metrics { border-top: 0; }
+.result-head { gap: 9px; }
+.result-head p { line-height: 1.4; }
+.report-body .cleanup-actions { margin-top: 0; }
+@media (max-width: 680px) { .session-tools > summary { padding-inline: 12px; } .session-tools #shown-count { margin-left: 14px; } }
 </style>
 </head>
 <body>
@@ -685,7 +697,9 @@ main { max-width: 1680px; margin: 18px auto 28px; padding: 20px 24px; background
           <button id="clear" class="secondary" disabled data-key="clear">Clear results</button>
         </div>
       </div>
-      <div class="metrics">
+      <details class="session-tools" id="session-tools">
+        <summary><span data-key="sessionTools">Summary, filters and batch cleanup</span><span id="shown-count" role="status" aria-live="polite"></span></summary>
+        <div class="metrics">
         <article><div data-key="files">Files inspected</div><b id="total">0</b><small data-key="batch">Current session</small></article>
         <article class="high"><div><span data-key="high">High priority</span></div><b id="high">0</b><small data-key="findingTypes">Finding locations</small></article>
         <article class="review"><div><span data-key="review">Review</span></div><b id="review">0</b><small data-key="reviewNote">Verify before sending</small></article>
@@ -724,9 +738,9 @@ main { max-width: 1680px; margin: 18px auto 28px; padding: 20px 24px; background
           <option value="risk" data-key="orderRisk">Review priority first</option>
           <option value="input" data-key="orderInput">Original file order</option>
         </select></label>
-        <span id="shown-count" role="status" aria-live="polite"></span>
       </div>
       <p id="filter-note" class="result-note" data-key="filterNote" hidden>Filters change the display only. Exports and batch cleanup use all files.</p>
+      </details>
       <div id="empty" class="empty"><p data-key="empty">Add documents or try the synthetic demo.</p></div>
       <div id="filtered-empty" class="empty" hidden><p data-key="filteredEmpty">No files match this filter.</p></div>
       <div id="results"></div>
@@ -806,8 +820,8 @@ Object.assign(en,{wordSelect:"Select paragraphs to clean",wordSelected:"Clean se
 Object.assign(ru,{wordSelect:"Выбрать абзацы для очистки",wordSelected:"Очистить выбранные абзацы",wordSelectLimit:"При более чем 100 затронутых абзацах доступна только очистка всех находок.",wordPartialConfirm:"Создать отдельный ЧАСТИЧНО очищенный DOCX? Невыбранные находки останутся. Оформление и метаданные будут удалены. Не считайте копию обезличенной.",wordPartialDone:"Частичная копия Word проверена",wordContext:"Столбец ПДн",wordPattern:"Совпадение по шаблону"});
 Object.assign(en,{xlsxRecovery:"Create simplified cleaned copy",xlsxRecoveryDetail:"Only ordinary cell values are exported. Formulas (including cached results), hidden rows, columns and sheets are omitted. Hidden sheets become empty placeholders. Formatting, sheet names and metadata are removed. Check the copy before use.",xlsxRecoveryConfirm:"Create a simplified cleaned copy? Formulas, their results, hidden data and formatting will be omitted. This is a new file, not a fully anonymized or calculated workbook.",xlsxOmittedFormula:"Formula cells omitted",xlsxOmittedHidden:"Hidden static cells omitted",xlsxVisibleCandidates:"Ordinary candidate cells removed",xlsxBlockers:"Why normal cleanup is unavailable"});
 Object.assign(ru,{xlsxRecovery:"Создать упрощённую очищенную копию",xlsxRecoveryDetail:"Копируются только обычные значения. Формулы вместе с кэшированными результатами, скрытые строки, столбцы и листы исключаются. Скрытые листы заменяются пустыми. Оформление, имена листов и метаданные не переносятся. Проверьте копию перед использованием.",xlsxRecoveryConfirm:"Создать упрощённую очищенную копию? Формулы вместе с результатами, скрытые данные и оформление будут исключены. Это отдельный файл, не полностью обезличенная и не расчётная книга.",xlsxOmittedFormula:"Исключено ячеек с формулами",xlsxOmittedHidden:"Исключено скрытых обычных ячеек",xlsxVisibleCandidates:"Удаляемых обычных ячеек с ПДн",xlsxBlockers:"Почему обычная очистка недоступна"});
-Object.assign(en,{documents:"Documents",sessionDocuments:"Current session",appearance:"Appearance",theme_light:"Light theme",theme_dark:"Dark theme",theme_system:"System theme",locationPanel:"Location in document",coordinatePrivacy:"Only reported coordinates are displayed here, not document contents.",piiMatches:"PII matches",noDocuments:"No inspected files",locationEmpty:"Add documents to see exact locations.",locationNoFinding:"No highlighted findings for this file.",locationOnlyPart:"Only the inspected part is known.",chooseLocation:"Reported location",coordinateDiagram:"Coordinate diagram · not worksheet contents",locate:"Locate"});
-Object.assign(ru,{documents:"Документы",sessionDocuments:"Текущая сессия",appearance:"Оформление",theme_light:"Светлая тема",theme_dark:"Тёмная тема",theme_system:"Системная тема",locationPanel:"Место в документе",coordinatePrivacy:"Здесь показаны только найденные координаты, а не содержимое файла.",piiMatches:"совпадений ПДн",noDocuments:"Нет проверенных файлов",locationEmpty:"Добавьте документы, чтобы увидеть места обнаружения.",locationNoFinding:"В этом файле нет отмеченных замечаний.",locationOnlyPart:"Известна только проверенная часть документа.",chooseLocation:"Место обнаружения",coordinateDiagram:"Схема координат · не содержимое листа",locate:"Координаты"});
+Object.assign(en,{documents:"Documents",sessionDocuments:"Current session",appearance:"Appearance",theme_light:"Light theme",theme_dark:"Dark theme",theme_system:"System theme",locationPanel:"Location in document",coordinatePrivacy:"Only reported coordinates are displayed here, not document contents.",piiMatches:"PII matches",noDocuments:"No inspected files",locationEmpty:"Add documents to see exact locations.",locationNoFinding:"No highlighted findings for this file.",locationOnlyPart:"Only the inspected part is known.",chooseLocation:"Reported location",coordinateDiagram:"Coordinate diagram · not worksheet contents",locate:"Locate",sessionTools:"Summary, filters and batch cleanup",xlsxNormalUnavailable:"Normal cleanup is unavailable; a simplified copy can be created."});
+Object.assign(ru,{documents:"Документы",sessionDocuments:"Текущая сессия",appearance:"Оформление",theme_light:"Светлая тема",theme_dark:"Тёмная тема",theme_system:"Системная тема",locationPanel:"Место в документе",coordinatePrivacy:"Здесь показаны только найденные координаты, а не содержимое файла.",piiMatches:"совпадений ПДн",noDocuments:"Нет проверенных файлов",locationEmpty:"Добавьте документы, чтобы увидеть места обнаружения.",locationNoFinding:"В этом файле нет отмеченных замечаний.",locationOnlyPart:"Известна только проверенная часть документа.",chooseLocation:"Место обнаружения",coordinateDiagram:"Схема координат · не содержимое листа",locate:"Координаты",sessionTools:"Сводка, фильтры и пакетная очистка",xlsxNormalUnavailable:"Обычная очистка недоступна; можно создать упрощённую копию."});
 const XLSX_BLOCKERS={formula:["Formula cells","Ячейки с формулами"],hidden_sheet:["Hidden sheets","Скрытые листы"],hidden_row:["Hidden rows","Скрытые строки"],hidden_column:["Hidden columns","Скрытые столбцы"],complex_formula:["Shared, array or complex formula","Общая, массивная или сложная формула"],ambiguous_header:["Conflicting header rows","Неоднозначные шапки таблиц"],cell_extension:["Unsupported cell extension","Неподдерживаемая структура ячеек"],protected:["Protected workbook or sheet","Защищённая книга или лист"],unknown_visibility:["Uncertain row visibility","Неопределённая видимость строк"],external:["External workbook relationship","Внешняя связь книги"],unsafe_package:["Signature, macro, external, embedded/cache or custom content","Подпись, макросы, внешние данные, вложения, кэш или нестандартное содержимое"],unsupported_package:["Unsupported workbook structure","Неподдерживаемая структура книги"],analysis_limit:["Cell or text analysis limits exceeded","Превышен лимит анализа ячеек или текста"],incomplete:["Inspection incomplete","Проверка неполная"]};
 function xlsxRecoveryEligible(r){const c=r.xlsx_content?.recovery;return !demo&&reportFiles.has(r)&&r.format==="Excel"&&r.status!=="incomplete"&&/\.xlsx$/i.test(r.name)&&c?.eligible===true&&[c.cells,c.omitted_formula,c.omitted_hidden].every(Number.isSafeInteger)&&c.cells>=0&&c.omitted_formula>=0&&c.omitted_hidden>=0&&(c.cells+c.omitted_hidden)>0}
 const VERSION="1.0.0-rc.5", MAX_FILE_BYTES=32*1024*1024, MAX_COMPARISON=64*1024, MAX_MANIFEST=4*1024*1024;
@@ -1113,7 +1127,8 @@ function render(){
  $("empty").hidden=reports.length>0;
  const shown=visibleReports();
  $("result-filters").hidden=!reports.length;$("filter-note").hidden=!reports.length;
- $("shown-count").textContent=t("shown")+" "+shown.length+" / "+reports.length;
+ const activeFilter=$("risk-filter").value;
+ $("shown-count").textContent=reports.length?t("shown")+" "+shown.length+" / "+reports.length+(activeFilter!=="all"?" · "+$("risk-filter").selectedOptions[0].textContent:""):"";
  $("filtered-empty").hidden=!reports.length||shown.length>0;
  renderBatchDetails();
  for(const id of ["export","csv","clear"]){$(id).disabled=busy||!reports.length}
@@ -1156,7 +1171,7 @@ function render(){
          const action=el("button",t("xlsxRemove"),"primary");
          action.disabled=busy;action.addEventListener("click",()=>redactXlsx(r));contentPanel.append(action,el("small",t("xlsxDetail")));
        }else {
-         contentPanel.append(el("small",t(cs.reason==="no_candidates"?"xlsxNoCandidates":"xlsxUnavailable")));
+         contentPanel.append(el("small",t(cs.reason==="no_candidates"?"xlsxNoCandidates":xlsxRecoveryEligible(r)?"xlsxNormalUnavailable":"xlsxUnavailable")));
          if(Array.isArray(cs.blockers)&&cs.blockers.length)contentPanel.append(el("p",t("xlsxBlockers")+": "+cs.blockers.map(k=>XLSX_BLOCKERS[k]?.[lang==="ru"?1:0]||t("xlsxUnavailable")).join("; "),"xlsx-blocker"));
          if(xlsxRecoveryEligible(r)){
            const c=cs.recovery,action=el("button",t("xlsxRecovery"),"primary");action.disabled=busy;action.addEventListener("click",()=>redactXlsx(r,true));

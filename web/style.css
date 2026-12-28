@@ -622,3 +622,15 @@ main { max-width: 1680px; margin: 18px auto 28px; padding: 20px 24px; background
 .location-file { color: var(--muted); font-size: 12px; margin-bottom: 8px; }
 .report:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 @media (min-width: 1201px) { main { width: calc(100% - 32px); } }
+
+.session-tools { border-block: 1px solid var(--border); }
+.session-tools > summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: 7px; padding: 10px 16px; background: var(--subtle); font-size: 13px; font-weight: 600; color: var(--text); }
+.session-tools > summary::before { content: ""; width: 7px; height: 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); margin-right: 3px; flex: 0 0 7px; }
+.session-tools[open] > summary::before { transform: rotate(45deg); }
+.session-tools summary::-webkit-details-marker { display:none; }
+.session-tools #shown-count { font-weight: 400; padding: 0; overflow-wrap: anywhere; }
+.session-tools .metrics { border-top: 0; }
+.result-head { gap: 9px; }
+.result-head p { line-height: 1.4; }
+.report-body .cleanup-actions { margin-top: 0; }
+@media (max-width: 680px) { .session-tools > summary { padding-inline: 12px; } .session-tools #shown-count { margin-left: 14px; } }
