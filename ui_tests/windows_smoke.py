@@ -19,6 +19,7 @@ from test_xlsx_content import fixture as xlsx_fixture
 from test_docx_content import source as word_fixture, MARKER as WORD_MARKER
 from test_word_location import independent_word
 from test_word_tables import independent_table, modified as modified_table
+from test_word_context import source as context_source
 
 exe = Path(sys.argv[1]).resolve()
 with socket.socket() as sock:
@@ -166,6 +167,19 @@ try:
         assert exc.code==422
     else:
         raise AssertionError("Merged Word table was not refused")
+    context=context_source()
+    context_headers={"X-CybShield-Token":token,"X-File-Name":"context.docx","X-CybShield-SHA256":hashlib.sha256(context).hexdigest(),"X-CybShield-Review-Confirmed":"yes"}
+    with urlopen(Request(base+"/api/inspect",data=context,headers=context_headers),timeout=30) as resp:
+        report=json.load(resp)
+    assert report["docx_content"]["matches"]==5 and report["docx_content"]["contextual_paragraphs"]==4
+    with urlopen(Request(base+"/api/docx/preview",data=context,headers={**context_headers,"X-CybShield-Paragraph":"4"}),timeout=60) as resp:
+        assert resp.read()==b"[REDACTED]"
+    with urlopen(Request(base+"/api/docx/redact",data=context,headers={**context_headers,"X-CybShield-Word-Selection":"4,10"}),timeout=60) as resp:
+        partial=resp.read()
+        assert resp.headers["X-CybShield-Remaining-Matches"]=="3"
+        assert resp.headers["X-CybShield-Cleaned-SHA256"]==hashlib.sha256(partial).hexdigest()
+    with urlopen(Request(base+"/api/inspect",data=partial,headers={**context_headers,"X-File-Name":"partial.docx"}),timeout=30) as resp:
+        assert json.load(resp)["docx_content"]["matches"]==3
     pdf=synthetic_pdf()
     req=Request(base + "/api/inspect", data=pdf, headers={
         "X-CybShield-Token": token, "X-File-Name": "synthetic.pdf"

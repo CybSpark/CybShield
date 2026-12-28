@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from xml.etree import ElementTree as ET
 import zipfile
 from pii_patterns import match_spans, MAX_TEXT_CHARS, MAX_TEXT_UNITS
+from xlsx_privacy import HEADER_CODE, PASSPORT_CONTEXT, header_key, CATEGORY_TITLES
 
 W="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 C="http://schemas.openxmlformats.org/package/2006/content-types"
@@ -20,6 +21,57 @@ FMT={"b","bCs","i","iCs","u","sz","szCs","color","rFonts","lang","highlight","st
 PAR={"pStyle","jc","spacing","ind","keepNext","keepLines","widowControl","contextualSpacing","rPr","bidi","outlineLvl"}
 
 class Unsupported(ValueError): pass
+
+MARKER="[REDACTED]"
+MAX_SELECTION=100
+# First-row exact headers only, including a small explicit neutral vocabulary.
+# Avoid treating key/value forms or arbitrary prose as column headers.
+NEUTRAL_HEADERS={"номер","номер записи","порядковый номер","п п","n","no","id","код","должность","отделение","подразделение","примечание","комментарий","статус","дата","номер заказа","order","reference","notes","status","department","position","date"}
+COLUMN_TITLES={code.replace("PII_CELL_","PII_WORD_COLUMN_"): ("Word: "+en,"Word: "+ru) for code,(en,ru) in CATEGORY_TITLES.items() if code not in {"PII_CELL_PATTERN","PII_CELL_REPEAT"}}
+
+def contextual(document):
+    """Fixed paragraph indexes/categories; no values enter reports."""
+    flags={}
+    for block in document.layout:
+        if isinstance(block,int) or len(block)<2:continue
+        labels=[]
+        for cell in block[0]:
+            value=" ".join(document.paragraphs[i] for i in cell).strip()
+            labels.append(header_key(value) if 0<len(value)<=100 else "")
+        columns={i:HEADER_CODE[label] for i,label in enumerate(labels) if label in HEADER_CODE}
+        if not columns:continue
+        passport="PII_CELL_PASSPORT" in columns.values()
+        if passport:columns.update({i:"PII_CELL_PASSPORT" for i,label in enumerate(labels) if label in PASSPORT_CONTEXT})
+        if any(i not in columns and label not in NEUTRAL_HEADERS for i,label in enumerate(labels)):continue
+        for row in block[1:]:
+            for col,code in columns.items():
+                for i in row[col]:
+                    value=document.paragraphs[i]
+                    if value.strip() and value.strip()!=MARKER:
+                        flags[i]=code.replace("PII_CELL_","PII_WORD_COLUMN_")
+    return flags
+
+def plan(document):
+    flags=contextual(document); spans={}
+    for i,value in enumerate(document.paragraphs):
+        found=[(0,len(value))] if i in flags else match_spans(value)
+        if found:spans[i]=found
+    return spans,flags
+
+def apply_selection(document,selected=None):
+    spans,_=plan(document)
+    if selected is not None:
+        if not isinstance(selected,list) or not 1<=len(selected)<=MAX_SELECTION or any(type(i) is not int or i<1 for i in selected) or len(set(selected))!=len(selected) or any(i-1 not in spans for i in selected):
+            raise Unsupported("Invalid or unreported Word selection")
+        wanted={i-1 for i in selected}
+    else:wanted=set(spans)
+    cleaned=list(document.paragraphs);count=0
+    for i in wanted:
+        start=0;pieces=[];text=cleaned[i]
+        for a,b in spans[i]:pieces.extend([text[start:a],MARKER]);start=b;count+=1
+        pieces.append(text[start:]);cleaned[i]="".join(pieces)
+    return cleaned,count,len(wanted),{i:s for i,s in spans.items() if i not in wanted}
+
 
 @dataclass(frozen=True)
 class Document:
@@ -176,9 +228,10 @@ def redact(paragraphs):
         cleaned.append("".join(pieces))
     return cleaned,count,changed
 
-def summary(paragraphs):
-    _,count,changed=redact(paragraphs)
-    return {"eligible":bool(count),"matches":count,"paragraphs":changed,"reason":"ready" if count else "no_candidates"}
+def summary(document):
+    spans,flags=plan(document);locations=document.table_locations();count=sum(map(len,spans.values()))
+    choices=[{"paragraph":i+1,"location":locations.get(f"paragraph:{i+1}",f"paragraph:{i+1}"),"matches":len(s),"contextual":i in flags} for i,s in spans.items()] if len(spans)<=MAX_SELECTION else []
+    return {"eligible":bool(count),"matches":count,"paragraphs":len(spans),"reason":"ready" if count else "no_candidates","choices":choices,"contextual_paragraphs":len(flags)}
 
 def export(paragraphs,layout=None):
     # Explicit default namespaces are accepted by Office and LibreOffice.

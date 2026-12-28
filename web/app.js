@@ -31,10 +31,12 @@ Object.assign(ru,{
 });
 Object.assign(en,{rowLocation:"Row",columnLocation:"Columns",propertyLocation:"Property",xlsxContent:"Personal data in cells",xlsxRemove:"Remove personal data from XLSX copy",xlsxDetail:"Makes a new values-only workbook. Identified cells are cleared; formatting, original sheet names, formulas, comments, images, caches and metadata are not copied. Workbooks with formulas, hidden data or unsupported structure are refused.",xlsxReady:"Candidate cells",xlsxNoCandidates:"No supported cell candidates detected.",xlsxUnavailable:"Cell cleanup unavailable for this workbook. Review findings manually.",xlsxConfirm:"Create a separate values-only XLSX with all identified cells removed? Original stays unchanged. Formatting, worksheet names and other Excel features will not be preserved. Review the copy before sharing. Not a guarantee of anonymization.",xlsxWorking:"Removing candidate cells and verifying the new workbook…",xlsxDone:"Verified XLSX copy downloaded. Candidate cells removed",xlsxFailed:"Could not create verified XLSX copy",xlsxRemaining:"Recognized candidate cells remaining",specificLocations:"Exact locations",locationOmitted:"Additional locations omitted (report limit)",worksheet:"Worksheet",paragraph:"Paragraph",commentLocation:"Comment",pdfPage:"PDF page",mainDocument:"Main document",copyLocations:"Copy locations",copiedLocations:"Copied",navigateCells:"Open this sheet by its order and enter the address in Excel’s Name Box.",navigateParagraph:"Paragraph numbers refer to the document XML part, not printed page numbers."});
 Object.assign(ru,{rowLocation:"Строка",columnLocation:"Столбцы",propertyLocation:"Свойство",xlsxContent:"Персональные данные в ячейках",xlsxRemove:"Удалить ПДн в копии XLSX",xlsxDetail:"Создаёт новую книгу только со значениями. Выявленные ячейки очищаются; оформление, исходные имена листов, формулы, комментарии, изображения, кэши и метаданные не копируются. Книги с формулами, скрытыми данными или неподдерживаемой структурой отклоняются.",xlsxReady:"Выявлено ячеек",xlsxNoCandidates:"Поддерживаемые правила не выявили ячеек.",xlsxUnavailable:"Очистка содержимого этой книги недоступна. Проверьте замечания вручную.",xlsxConfirm:"Создать отдельную XLSX-копию только со значениями, удалив все выявленные ячейки? Оригинал останется неизменным. Оформление, имена листов и другие возможности Excel не сохраняются. Проверьте копию перед передачей. Это не гарантия обезличивания.",xlsxWorking:"Удаляем выявленные ячейки и проверяем новую книгу…",xlsxDone:"Проверенная XLSX-копия скачана. Удалено ячеек",xlsxFailed:"Не удалось создать проверенную XLSX-копию",xlsxRemaining:"Осталось выявляемых ячеек",specificLocations:"Точные места",locationOmitted:"Другие места не показаны (лимит отчёта)",worksheet:"Лист",paragraph:"Абзац",commentLocation:"Комментарий",pdfPage:"Страница PDF",mainDocument:"Основной документ",copyLocations:"Копировать места",copiedLocations:"Скопировано",navigateCells:"Откройте лист по его порядку и введите адрес в поле имени Excel слева от строки формул.",navigateParagraph:"Номер абзаца относится к части XML документа, а не к номеру печатной страницы."});
-Object.assign(en,{docxContent:"Personal data in Word text",docxRemove:"Remove personal data in DOCX copy",docxConfirm:"Create a separate DOCX with text and simple table structure, replacing recognized matches? Formatting is removed; review all remaining text. This is not complete anonymization.",docxDetail:"Plain paragraphs and simple rectangular tables. Cell structure is retained; original formatting and metadata are not copied. Patterns are matched within a paragraph, not across cells.",docxUnavailable:"Text cleanup is unavailable for complex Word documents (merged/nested tables, fields, comments, images, tracked changes or unsupported structures).",docxNoCandidates:"No supported text candidates detected.",docxReady:"Matches to replace",docxDone:"Word copy verified",docxWorking:"Creating Word copy",docxFailed:"Word copy was not created",docxRemaining:"Recognized remaining matches"});
-Object.assign(ru,{docxContent:"Персональные данные в тексте Word",docxRemove:"Удалить ПДн в копии DOCX",docxConfirm:"Создать отдельный DOCX с текстом и структурой простых таблиц, заменив выявленные совпадения? Оформление будет удалено. Проверьте весь оставшийся текст. Это не полное обезличивание.",docxDetail:"Обычные абзацы и простые прямоугольные таблицы. Структура ячеек сохраняется; оформление и метаданные не копируются. Поиск по шаблонам внутри абзаца, не между ячейками.",docxUnavailable:"Для сложных документов Word (объединённые/вложенные таблицы, поля, комментарии, изображения, исправления и неподдерживаемые структуры) очистка недоступна.",docxNoCandidates:"Поддерживаемые признаки в тексте не выявлены.",docxReady:"Совпадений для замены",docxDone:"Копия Word проверена",docxWorking:"Создание копии Word",docxFailed:"Копия Word не создана",docxRemaining:"Оставшиеся распознанные совпадения"});
+Object.assign(en,{docxContent:"Personal data in Word text",docxRemove:"Remove personal data in DOCX copy",docxConfirm:"Create a separate DOCX with text and simple table structure, replacing recognized matches? Formatting is removed; review all remaining text. This is not complete anonymization.",docxDetail:"Plain paragraphs and simple rectangular tables. Cell structure is retained; original formatting and metadata are not copied. Exact first-row headers identify sensitive columns; other matches are within paragraphs.",docxUnavailable:"Text cleanup is unavailable for complex Word documents (merged/nested tables, fields, comments, images, tracked changes or unsupported structures).",docxNoCandidates:"No supported text candidates detected.",docxReady:"Matches to replace",docxDone:"Word copy verified",docxWorking:"Creating Word copy",docxFailed:"Word copy was not created",docxRemaining:"Recognized remaining matches"});
+Object.assign(ru,{docxContent:"Персональные данные в тексте Word",docxRemove:"Удалить ПДн в копии DOCX",docxConfirm:"Создать отдельный DOCX с текстом и структурой простых таблиц, заменив выявленные совпадения? Оформление будет удалено. Проверьте весь оставшийся текст. Это не полное обезличивание.",docxDetail:"Обычные абзацы и простые прямоугольные таблицы. Структура ячеек сохраняется; оформление и метаданные не копируются. Распознаются точные заголовки первой строки; остальные совпадения ищутся внутри абзацев.",docxUnavailable:"Для сложных документов Word (объединённые/вложенные таблицы, поля, комментарии, изображения, исправления и неподдерживаемые структуры) очистка недоступна.",docxNoCandidates:"Поддерживаемые признаки в тексте не выявлены.",docxReady:"Совпадений для замены",docxDone:"Копия Word проверена",docxWorking:"Создание копии Word",docxFailed:"Копия Word не создана",docxRemaining:"Оставшиеся распознанные совпадения"});
 Object.assign(en,{showLocation:"Show location",wordPreviewTitle:"Word paragraph preview",previewWarning:"Only recognized matches are masked. Other personal data may remain in the surrounding text. This preview stays local and is not included in reports. Do not share screenshots.",previewLoading:"Reading the selected paragraph…",previewFailed:"The selected paragraph could not be previewed safely.",paragraphChoice:"Choose paragraph"});
 Object.assign(ru,{showLocation:"Показать место",wordPreviewTitle:"Просмотр абзаца Word",previewWarning:"Скрыты только распознанные совпадения. В окружающем тексте могут остаться другие ПДн. Просмотр локальный, в отчёт текст не включается. Не передавайте скриншоты.",previewLoading:"Чтение выбранного абзаца…",previewFailed:"Не удалось безопасно показать выбранный абзац.",paragraphChoice:"Выберите абзац"});
+Object.assign(en,{wordSelect:"Select paragraphs to clean",wordSelected:"Clean selected paragraphs",wordSelectLimit:"Selection unavailable for over 100 affected paragraphs; inspect or clean all.",wordPartialConfirm:"Create a separate PARTIALLY cleaned DOCX? Unselected findings remain. Formatting and metadata are removed. Do not treat this copy as anonymized.",wordPartialDone:"Partial Word copy verified",wordContext:"Sensitive column",wordPattern:"Pattern match"});
+Object.assign(ru,{wordSelect:"Выбрать абзацы для очистки",wordSelected:"Очистить выбранные абзацы",wordSelectLimit:"При более чем 100 затронутых абзацах доступна только очистка всех находок.",wordPartialConfirm:"Создать отдельный ЧАСТИЧНО очищенный DOCX? Невыбранные находки останутся. Оформление и метаданные будут удалены. Не считайте копию обезличенной.",wordPartialDone:"Частичная копия Word проверена",wordContext:"Столбец ПДн",wordPattern:"Совпадение по шаблону"});
 const VERSION="1.0.0-rc.5", MAX_FILE_BYTES=32*1024*1024, MAX_COMPARISON=64*1024, MAX_MANIFEST=4*1024*1024;
 const MAX_SESSION_REPORT_BYTES=16*1024*1024, MAX_REPORT_BYTES=8*1024*1024, MAX_SESSION_FINDINGS=20000, FINDINGS_PAGE=50;
 const groupKeys={identity:"groupIdentity",description:"groupDescription",organization:"groupOrganization",printing:"groupPrinting"};
@@ -281,9 +283,20 @@ function render(){
        if(docxEligible(r)){
          const action=el("button",t("docxRemove"),"primary");
          action.disabled=busy;action.addEventListener("click",()=>redactDocx(r));contentPanel.append(action,el("small",t("docxDetail")));
+         if(Array.isArray(cs.choices)&&cs.choices.length&&cs.choices.length<=100){
+           const panel=el("details",undefined,"word-selection");panel.append(el("summary",t("wordSelect")));
+           const selected=new Set(),button=el("button",t("wordSelected"),"secondary");button.disabled=true;
+           for(const c of cs.choices){
+             if(!Number.isSafeInteger(c.paragraph)||!WORD_LOCATION.test(c.location)||!Number.isSafeInteger(c.matches)||c.matches<1)continue;
+             const row=el("label"),check=el("input");check.type="checkbox";check.disabled=busy;
+             check.addEventListener("change",()=>{if(check.checked)selected.add(c.paragraph);else selected.delete(c.paragraph);button.disabled=busy||!selected.size});
+             row.append(check,document.createTextNode(" "+friendlyDetail(c.location)+" · "+t(c.contextual?"wordContext":"wordPattern")+" ("+c.matches+")"));panel.append(row,el("br"));
+           }
+           button.addEventListener("click",()=>redactDocx(r,Array.from(selected)));panel.append(button);contentPanel.append(panel);
+         }else if(cs.paragraphs>100)contentPanel.append(el("small",t("wordSelectLimit")));
        }else contentPanel.append(el("small",t(cs.reason==="no_candidates"?"docxNoCandidates":"docxUnavailable")));
        const result=xlsxResults.get(r);
-       if(result)contentPanel.append(el("p",result.error?t("docxFailed")+" · "+reasonText(result.error):t("docxDone")+": "+result.removed+" · "+t("docxRemaining")+": 0. "+t("cleanCaution"),result.error?"limits":"cleanup-result"));
+       if(result)contentPanel.append(el("p",result.error?t("docxFailed")+" · "+reasonText(result.error):t(result.remaining?"wordPartialDone":"docxDone")+": "+result.removed+" · "+t("docxRemaining")+": "+String(result.remaining)+". "+t("cleanCaution"),result.error?"limits":"cleanup-result"));
        section.append(contentPanel);
      }
      const result=cleanupResults.get(r);
@@ -423,15 +436,22 @@ async function showWordParagraph(report,location,trigger){
    if(!res.ok||res.headers.get("Content-Type")!=="text/plain; charset=utf-8"||res.headers.get("X-CybShield-Paragraph")!==String(paragraph)||res.headers.get("X-CybShield-Original-SHA256")!==report.sha256){await res.body?.cancel().catch(()=>{});throw Error("preview")}
    const length=boundedLength(res,32768),buffer=await res.arrayBuffer();
    if(length!==buffer.byteLength)throw Error("preview");
-   if(dialog.open&&dialog.isConnected&&reportFiles.get(report)===file)content.textContent=new TextDecoder("utf-8",{fatal:true}).decode(buffer);
+   if(dialog.open&&dialog.isConnected&&reportFiles.get(report)===file){
+     const value=new TextDecoder("utf-8",{fatal:true}).decode(buffer);content.textContent="";
+     value.split("[REDACTED]").forEach((piece,i)=>{if(i)content.append(el("mark","[REDACTED]"));content.append(document.createTextNode(piece))});
+   }
  }catch{if(dialog.open&&dialog.isConnected)content.textContent=t("previewFailed")}
 }
-async function redactDocx(report){
- if(busy||!docxEligible(report)||!window.confirm(t("docxConfirm")))return;
+async function redactDocx(report,selected=null){
+ if(busy||!docxEligible(report))return;
  const file=reportFiles.get(report),cs=report.docx_content;
+ const picked=selected===null?null:cs.choices.filter(c=>selected.includes(c.paragraph));
+ if(picked!==null&&(!picked.length||picked.length!==selected.length))return;
+ const removed=picked===null?cs.matches:picked.reduce((n,c)=>n+c.matches,0),remaining=cs.matches-removed,paragraphs=picked===null?cs.paragraphs:picked.length;
+ if(!window.confirm(t(remaining?"wordPartialConfirm":"docxConfirm")))return;
  busy=true;xlsxResults.delete(report);progress("docxWorking");render();
  try{
-   const res=await fetch("/api/docx/redact",{method:"POST",headers:{"X-CybShield-Token":token,"X-File-Name":encodeURIComponent(file.name),"X-CybShield-SHA256":report.sha256,"X-CybShield-Review-Confirmed":"yes","Content-Type":"application/octet-stream"},body:file});
+   const res=await fetch("/api/docx/redact",{method:"POST",headers:{"X-CybShield-Token":token,"X-File-Name":encodeURIComponent(file.name),"X-CybShield-SHA256":report.sha256,"X-CybShield-Review-Confirmed":"yes",...(selected===null?{}:{"X-CybShield-Word-Selection":selected.join(",")}),"Content-Type":"application/octet-stream"},body:file});
    if(!res.ok){
      let err;try{boundedLength(res,16*1024);err=(await res.json()).error}catch{await res.body?.cancel().catch(()=>{})}
      throw Error(err||t("docxFailed"))
@@ -439,15 +459,15 @@ async function redactDocx(report){
    const digest=res.headers.get("X-CybShield-Cleaned-SHA256");
    if(res.headers.get("Content-Type")!=="application/vnd.openxmlformats-officedocument.wordprocessingml.document"||
       res.headers.get("X-CybShield-Original-SHA256")!==report.sha256||!/^[a-f0-9]{64}$/.test(digest||"")||
-      res.headers.get("X-CybShield-Removed-Matches")!==String(cs.matches)||res.headers.get("X-CybShield-Remaining-Matches")!=="0"||
-      res.headers.get("X-CybShield-Paragraphs")!==String(cs.paragraphs)){await res.body?.cancel();throw Error(t("invalidComparison"))}
+      res.headers.get("X-CybShield-Removed-Matches")!==String(removed)||res.headers.get("X-CybShield-Remaining-Matches")!==String(remaining)||
+      res.headers.get("X-CybShield-Paragraphs")!==String(paragraphs)){await res.body?.cancel();throw Error(t("invalidComparison"))}
    const length=boundedLength(res,MAX_FILE_BYTES),buffer=await res.arrayBuffer();
    if(buffer.byteLength!==length)throw Error(t("invalidComparison"));
    const actual=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",buffer)),x=>x.toString(16).padStart(2,"0")).join("");
    if(actual!==digest)throw Error(t("invalidComparison"));
-   downloadBlob("cybshield-redacted.docx",new Blob([buffer],{type:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"}));
-   xlsxResults.set(report,{format:"DOCX",removed:cs.matches,remaining:0,sha256:actual});
-   progress("docxDone",String(cs.matches))
+   downloadBlob(remaining?"cybshield-partial.docx":"cybshield-redacted.docx",new Blob([buffer],{type:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"}));
+   xlsxResults.set(report,{format:"DOCX",removed,remaining,sha256:actual});
+   progress(remaining?"wordPartialDone":"docxDone",String(removed))
  }catch(error){xlsxResults.set(report,{error:String(error.message).slice(0,512)});progress("docxFailed")}
  finally{busy=false;render()}
 }

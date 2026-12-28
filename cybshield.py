@@ -107,6 +107,7 @@ RULES = {
 }
 
 RULES.update({code:("high", en, ru) for code,(en,ru) in xlsx_privacy.CATEGORY_TITLES.items()})
+RULES.update({code:("high", en, ru) for code,(en,ru) in docx_privacy.COLUMN_TITLES.items()})
 
 
 class ScanError(Exception):
@@ -605,11 +606,14 @@ def inspect_bytes(data, name):
             if ext == ".docx":
                 try:
                     document=docx_privacy.read(archive,known,xml,MAX_XML)
-                    summary=docx_privacy.summary(document.paragraphs)
+                    summary=docx_privacy.summary(document)
                     table_locations=document.table_locations()
                     for (code,loc),details in detail_locations.items():
                         if code.startswith("PII_") and loc.lower()=="word/document.xml":
                             details[:]=[table_locations.get(d,d) for d in details]
+                    for i,code in docx_privacy.contextual(document).items():
+                        loc=known["word/document.xml"].filename[:180]
+                        add(code,loc);add_detail(code,loc,table_locations[f"paragraph:{i+1}"])
                     if limits or any(code in {"SIGNATURE","VBA","HIDDEN_TEXT","TRACKED_CHANGES","EXTERNAL_REL","EXTERNAL_HYPERLINK","EMBEDDED","CUSTOM_XML"} for code,_ in findings):
                         summary["eligible"]=False
                         summary["reason"]="unsupported_structure"
@@ -905,7 +909,7 @@ def redact_xlsx_content(data, name):
         raise ScanError("Spreadsheet content cleanup could not safely complete.") from exc
 
 
-def redact_docx_content(data,name):
+def redact_docx_content(data,name,selected=None):
     if Path(file_name(name)).suffix.lower()!=".docx":
         raise ScanError("Content cleanup requires ordinary DOCX.")
     before=inspect_bytes(data,name)
@@ -916,8 +920,11 @@ def redact_docx_content(data,name):
         with checked_archive(data) as archive:
             known={canonical_part(i.filename)[0]:i for i in archive.infolist() if not i.is_dir()}
             original=docx_privacy.read(archive,known,xml,MAX_XML)
-            cleaned,count,changed=docx_privacy.redact(original.paragraphs)
-        if count!=summary["matches"] or changed!=summary["paragraphs"]:
+            if selected is not None and (not summary.get("choices") or not isinstance(selected,list)):
+                raise ScanError("Word selection unavailable for this scan.")
+            cleaned,count,changed,remaining=docx_privacy.apply_selection(original,selected)
+        remaining_count=sum(map(len,remaining.values()))
+        if count+remaining_count!=summary["matches"] or changed+len(remaining)!=summary["paragraphs"]:
             raise ScanError("Word candidate verification failed.")
         output=docx_privacy.export(cleaned,original.layout)
         if len(output)>MAX_FILE: raise ScanError("Cleaned package exceeds size limit.")
@@ -926,11 +933,12 @@ def redact_docx_content(data,name):
             if set(known)!=docx_privacy.PARTS or docx_privacy.read(verified,known,xml,MAX_XML)!=docx_privacy.Document(tuple(cleaned),original.layout):
                 raise ScanError("Word output verification failed.")
         after=inspect_bytes(output,"cybshield-redacted.docx")
-        if after["status"]=="incomplete" or after.get("docx_content",{}).get("reason")!="no_candidates" or any(f["code"].startswith("PII_") for f in after["findings"]):
+        actual, _=docx_privacy.plan(docx_privacy.Document(tuple(cleaned),original.layout))
+        if actual!=remaining or after["status"]=="incomplete" or after.get("docx_content",{}).get("matches")!=remaining_count or after.get("docx_content",{}).get("paragraphs")!=len(remaining) or (not remaining and any(f["code"].startswith("PII_") for f in after["findings"])):
             raise ScanError("Word copy failed independent inspection.")
         return output,{"schema":"cybshield-docx-redaction-v1","version":VERSION,
                        "original_sha256":before["sha256"],"copy_sha256":after["sha256"],
-                       "removed_matches":count,"remaining_matches":0,"paragraphs":changed}
+                       "removed_matches":count,"remaining_matches":remaining_count,"paragraphs":changed}
     except (docx_privacy.Unsupported,*ARCHIVE_ERRORS) as exc:
         raise ScanError("Word text cleanup could not safely complete.") from exc
 
@@ -952,14 +960,15 @@ def preview_docx_paragraph(data,name,paragraph):
     try:
         with checked_archive(data) as archive:
             known={canonical_part(i.filename)[0]:i for i in archive.infolist() if not i.is_dir()}
-            values=docx_privacy.read(archive,known,xml,MAX_XML).paragraphs
+            document=docx_privacy.read(archive,known,xml,MAX_XML)
+            values=document.paragraphs
         if paragraph>len(values) or len(values[paragraph-1])>MAX_WORD_PREVIEW_CHARS:
             raise ScanError("Word preview exceeds its text limit.")
-        masked,count,_=docx_privacy.redact([values[paragraph-1]])
+        masked,count,_,_=docx_privacy.apply_selection(document,[paragraph])
         # Refuse when no match was actually masked or another supported match remains.
-        if not count or count_patterns(masked[0]):
+        if not count or count_patterns(masked[paragraph-1]):
             raise ScanError("Word preview could not safely mask the selected paragraph.")
-        content=masked[0].encode("utf-8")
+        content=masked[paragraph-1].encode("utf-8")
         if not content or len(content)>MAX_WORD_PREVIEW_BYTES:
             raise ScanError("Word preview exceeds its text limit.")
         return content,{"paragraph":paragraph,"sha256":report["sha256"]}
@@ -993,7 +1002,7 @@ def _office_worker(data, name, mode, groups, pipe):
                 send_result(pipe,meta,content)
             elif mode in {"xlsx-redact","docx-redact"}:
                 try:
-                    content,meta=(redact_xlsx_content if mode=="xlsx-redact" else redact_docx_content)(data,name)
+                    content,meta=redact_xlsx_content(data,name) if mode=="xlsx-redact" else redact_docx_content(data,name,groups)
                 except ScanError as exc:
                     send_result(pipe,{"error":str(exc)})
                     return
@@ -1079,18 +1088,18 @@ def redact_xlsx_document(data,name):
         raise ScanError("Spreadsheet content cleanup worker could not complete within limits; no copy produced.") from exc
 
 
-def redact_docx_document(data,name):
+def redact_docx_document(data,name,selected=None):
     if Path(file_name(name)).suffix.lower()!=".docx" or len(data)>MAX_FILE:
         raise ScanError("Content cleanup requires ordinary DOCX.")
     try:
-        meta,payload=call_worker(_office_worker,(data,name,"docx-redact",None),OFFICE_CLEAN_TIMEOUT)
+        meta,payload=call_worker(_office_worker,(data,name,"docx-redact",selected),OFFICE_CLEAN_TIMEOUT)
         if not isinstance(meta,dict): raise WorkerError("Invalid Word worker result.")
         if meta.get("error"): raise ScanError(meta["error"])
         if (not payload or meta["schema"]!="cybshield-docx-redaction-v1"
                 or meta["original_sha256"]!=hashlib.sha256(data).hexdigest()
                 or meta["copy_sha256"]!=hashlib.sha256(payload).hexdigest()
                 or not isinstance(meta["removed_matches"],int) or meta["removed_matches"]<1
-                or meta["remaining_matches"]!=0):
+                or type(meta["remaining_matches"]) is not int or meta["remaining_matches"]<0 or (selected is None and meta["remaining_matches"]!=0)):
             raise WorkerError("Word output digest verification failed.")
         return payload,meta
     except (WorkerError,KeyError) as exc:
@@ -1252,7 +1261,12 @@ class App(BaseHTTPRequestHandler):
                 if self.headers.get("X-CybShield-Review-Confirmed")!="yes":
                     return self.json(422,{"error":"Confirm text-only DOCX copy and review limitations."})
                 try:
-                    content,meta=redact_docx_document(data,name)
+                    selection=self.headers.get("X-CybShield-Word-Selection")
+                    if selection is not None:
+                        if not re.fullmatch(r"[1-9][0-9]{0,5}(?:,[1-9][0-9]{0,5}){0,99}",selection):
+                            raise ScanError("Invalid Word selection.")
+                        selection=[int(v) for v in selection.split(",")]
+                    content,meta=redact_docx_document(data,name,selection)
                     return self.output(200,content,"application/vnd.openxmlformats-officedocument.wordprocessingml.document",{
                         "X-CybShield-Original-SHA256":meta["original_sha256"],
                         "X-CybShield-Cleaned-SHA256":meta["copy_sha256"],

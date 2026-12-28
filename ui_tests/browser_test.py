@@ -16,6 +16,7 @@ from test_xlsx_content import fixture as content_fixture
 from test_docx_content import source as word_content_fixture, MARKER as WORD_MARKER
 from test_word_location import independent_word
 from test_word_tables import independent_table
+from test_word_context import source as context_source
 from playwright.sync_api import sync_playwright, expect
 
 
@@ -211,6 +212,22 @@ def main():
                 assert [["".join(c.itertext()) for c in r.findall(q(W,"tc"))] for r in body[1].findall(q(W,"tr"))]==[["Reference","Contact"],["Order 123","Contact: [REDACTED]; keep suffix."]]
                 assert WORD_MARKER.encode() not in b"".join(z.read(n) for n in z.namelist())
             expect(page.locator(".xlsx-content-actions .cleanup-result")).to_contain_text("Копия Word проверена")
+            page.locator("#clear").click()
+            page.locator("#files").set_input_files({"name":"context.docx","mimeType":"application/vnd.openxmlformats-officedocument.wordprocessingml.document","buffer":context_source()})
+            expect(page.locator("#results")).to_contain_text("Совпадений для замены: 5",timeout=20000)
+            expect(page.locator("#results")).to_contain_text("Ячейки столбцов ФИО")
+            assert "Иванов Тест" not in page.content()
+            page.locator(".word-selection summary").click()
+            page.locator(".word-selection input").first.check()
+            page.locator(".word-selection input").last.check()
+            page.once("dialog",lambda d:d.accept())
+            with page.expect_download() as partial_download:
+                page.get_by_role("button",name="Очистить выбранные абзацы").click()
+            assert partial_download.value.suggested_filename=="cybshield-partial.docx"
+            partial=Path(partial_download.value.path()).read_bytes()
+            assert inspect_bytes(partial,"partial.docx")["docx_content"]["matches"]==3
+            expect(page.locator(".xlsx-content-actions .cleanup-result")).to_contain_text("Частичная копия Word проверена")
+            expect(page.locator(".xlsx-content-actions .cleanup-result")).to_contain_text("Оставшиеся распознанные совпадения: 3")
             page.locator("#clear").click()
             xlsx_data=content_fixture()
             page.locator("#files").set_input_files({"name":"synthetic-private.xlsx","mimeType":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","buffer":xlsx_data})
