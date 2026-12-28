@@ -347,7 +347,7 @@ function render(){
  const shown=visibleReports();
  $("result-filters").hidden=!reports.length;$("filter-note").hidden=!reports.length;
  const activeFilter=$("risk-filter").value;
- $("shown-count").textContent=reports.length?t("shown")+" "+shown.length+" / "+reports.length+(activeFilter!=="all"?" · "+$("risk-filter").selectedOptions[0].textContent:""):"";
+ $("shown-count").textContent=t("shown")+" "+shown.length+" / "+reports.length+(activeFilter!=="all"?" · "+$("risk-filter").selectedOptions[0].textContent:"");
  $("filtered-empty").hidden=!reports.length||shown.length>0;
  renderBatchDetails();
  for(const id of ["export","csv","clear"]){$(id).disabled=busy||!reports.length}

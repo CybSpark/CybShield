@@ -58,12 +58,17 @@ def main():
             page.get_by_role("button",name="System theme").click()
             assert page.evaluate("getComputedStyle(document.documentElement).colorScheme")=="light"
             page.get_by_role("button",name="Try demo").click()
-            assert page.locator("#total").inner_text()=="4"
+            expect(page.locator("#total")).to_have_text("4")
+            expect(page.locator("#shown-count")).to_have_text("Shown 4 / 4")
+            expect(page.locator("#shown-count")).to_be_visible()
             assert "1.0 RC5" in page.locator(".brand").inner_text()
             assert "Synthetic demo" in page.locator("#results").inner_text()
             page.screenshot(path=str(screens/"cybshield-desktop.png"),full_page=True)
             page.locator("#lang").click()
-            assert "Проверено файлов" in page.locator("body").inner_text()
+            expect(page.locator("#session-tools > summary")).to_contain_text("Сводка, фильтры")
+            page.locator("#session-tools > summary").click()
+            expect(page.get_by_text("Проверено файлов",exact=True)).to_be_visible()
+            page.locator("#session-tools > summary").click()
             page.set_viewport_size({"width":390,"height":844})
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
             page.screenshot(path=str(screens/"cybshield-mobile.png"),full_page=True)
@@ -117,7 +122,8 @@ def main():
             page.unroute("**/api/clean",corrupt_response)
 
             page.get_by_role("button",name="Очистить список",exact=True).click()
-            assert page.locator("#total").inner_text()=="0"
+            expect(page.locator("#total")).to_have_text("0")
+            expect(page.locator("#shown-count")).to_have_text("Показано 0 / 0")
             # Batch cleanup, two original files with colliding base names.
             page.locator("#files").set_input_files([
                 {"name":"same.xlsx","mimeType":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","buffer":sample()},
