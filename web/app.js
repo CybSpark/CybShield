@@ -277,7 +277,7 @@ function render(){
          action.disabled=busy;action.addEventListener("click",()=>redactXlsx(r));contentPanel.append(action,el("small",t("xlsxDetail")));
        }else {
          contentPanel.append(el("small",t(cs.reason==="no_candidates"?"xlsxNoCandidates":"xlsxUnavailable")));
-         if(Array.isArray(cs.blockers)&&cs.blockers.length)contentPanel.append(el("p",t("xlsxBlockers")+": "+cs.blockers.map(k=>XLSX_BLOCKERS[k]?.[lang==="ru"?1:0]||t("xlsxUnavailable")).join("; "),"limits"));
+         if(Array.isArray(cs.blockers)&&cs.blockers.length)contentPanel.append(el("p",t("xlsxBlockers")+": "+cs.blockers.map(k=>XLSX_BLOCKERS[k]?.[lang==="ru"?1:0]||t("xlsxUnavailable")).join("; "),"xlsx-blocker"));
          if(xlsxRecoveryEligible(r)){
            const c=cs.recovery,action=el("button",t("xlsxRecovery"),"primary");action.disabled=busy;action.addEventListener("click",()=>redactXlsx(r,true));
            contentPanel.append(el("small",t("xlsxVisibleCandidates")+": "+c.cells+" · "+t("xlsxOmittedFormula")+": "+c.omitted_formula+" · "+t("xlsxOmittedHidden")+": "+c.omitted_hidden),action,el("small",t("xlsxRecoveryDetail")));

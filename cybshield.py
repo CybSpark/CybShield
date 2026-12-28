@@ -644,7 +644,7 @@ def inspect_bytes(data, name):
                         for code,address in xlsx_privacy.location_ranges(cell_flags):
                             add_detail(code,location,address)
                 except xlsx_privacy.XLSXContentError as exc:
-                    result["xlsx_content"]["blockers"]=["analysis_limit" if "limit" in str(exc).lower() or "too large" in str(exc).lower() else "unsupported_package"]
+                    result["xlsx_content"]["blockers"]=["analysis_limit" if "limit" in str(exc).lower() else "unsupported_package"]
                 except (ScanError, *ARCHIVE_ERRORS):
                     # Keep existing metadata inspection independent: malformed or
                     # unsupported contextual sheets cannot authorize content cleanup.
