@@ -10,9 +10,14 @@
 <body>
   <header class="app-bar">
     <div class="app-bar-inner">
-      <div class="brand"><b>CybShield</b><span>1.0 RC5 · XLSX preview</span></div>
+      <div class="brand"><span class="brand-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5 21 6v5c0 5.2-3.8 8.3-9 10.5C6.8 19.3 3 16.2 3 11V6Z"/><path d="m8 12 3 3 5-6"/></svg></span><div><b>CybShield</b><span>1.0 RC5 · Inspector preview</span></div></div>
       <div class="header-right">
         <span class="local"><i aria-hidden="true"></i><span data-key="offline">Local only</span></span>
+        <div class="theme-switch" role="group" aria-label="Appearance" id="theme-switch">
+          <button type="button" class="theme-button" data-theme-mode="light" aria-pressed="false" aria-label="Light theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg></button>
+          <button type="button" class="theme-button" data-theme-mode="dark" aria-pressed="false" aria-label="Dark theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M20.5 15.4A9.2 9.2 0 0 1 8.6 3.5a9.2 9.2 0 1 0 11.9 11.9Z"/></svg></button>
+          <button type="button" class="theme-button" data-theme-mode="system" aria-pressed="true" aria-label="System theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3" y="4" width="18" height="13" rx="3"/><path d="M12 17v4m-5 0h10"/></svg></button>
+        </div>
         <button id="lang" class="secondary">RU</button>
       </div>
     </div>
@@ -22,21 +27,26 @@
       <h1 data-key="hero">Document inspection</h1>
       <p data-key="intro">Check Office and PDF files for hidden data and selected personal-data patterns.</p>
     </section>
-    <section class="panel input-panel">
+    <div class="inspector-workspace">
+    <aside class="panel input-panel" aria-labelledby="documents-heading">
+      <div class="sidebar-heading"><h2 id="documents-heading" data-key="documents">Documents</h2><span id="document-count" aria-hidden="true">0</span></div>
       <div id="drop" tabindex="0" role="button" aria-label="Select Office or PDF documents">
+        <button id="choose" type="button" class="primary"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span data-key="choose">Choose files</span></button>
         <div class="drop-text">
           <h2 data-key="drop">Drop Office or PDF files here</h2>
           <p data-key="formats">DOCX · DOCM · XLSX · XLSM · PPTX · PPTM · PDF</p>
           <small data-key="limit">Up to 50 files per batch, 32 MiB each</small>
         </div>
-        <button id="choose" type="button" class="primary" data-key="choose">Choose files</button>
         <input id="files" type="file" accept=".docx,.docm,.xlsx,.xlsm,.pptx,.pptm,.pdf" multiple hidden>
       </div>
       <div class="input-footer">
         <span id="progress" role="status" aria-live="polite" data-key="waiting">Ready for inspection</span>
         <button id="demo" class="secondary" data-key="demo">Try demo</button>
       </div>
-    </section>
+      <div class="document-list-title" data-key="sessionDocuments">Current session</div>
+      <nav id="document-list" aria-label="Inspected documents"></nav>
+      <p class="sidebar-privacy" data-key="localDetail">No external upload. Originals untouched.</p>
+    </aside>
 
     <section class="panel results">
       <div class="result-head">
@@ -97,6 +107,12 @@
       <div id="filtered-empty" class="empty" hidden><p data-key="filteredEmpty">No files match this filter.</p></div>
       <div id="results"></div>
     </section>
+    <aside class="panel location-panel" aria-labelledby="location-heading">
+      <h2 id="location-heading" data-key="locationPanel">Location in document</h2>
+      <div id="location-preview" aria-live="polite"></div>
+      <p class="preview-privacy" data-key="coordinatePrivacy">Only reported coordinates are displayed here, not document contents.</p>
+    </aside>
+    </div>
     <section class="warning">
       <b data-key="notice">Not a safety guarantee.</b>
       <p data-key="noticeText">CybShield checks limited text patterns and structure. Office metadata cleanup and manual raster PDF redaction create separate copies; no original changes. No OCR, full PII detection or malware scan. Review all remaining visible content.</p>

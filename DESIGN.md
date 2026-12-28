@@ -122,3 +122,28 @@ functional IDs and security safeguards while redesigning.
 Design approach informed by the open DESIGN.md draft and Taste Skill's
 public design guidance. This is a new original CybSpark system; not copied
 from a commercial reference and not a wholesale installation of external scripts.
+
+## Inspector preview — revised approved direction
+
+The Inspector visual preset supersedes the earlier small-radius-only rule for
+this product. The desktop workspace uses three aligned work areas: a document
+navigator, the existing inspection and cleanup controls, and a coordinate
+inspector. The small-screen layout stacks these without hiding controls. Rounded
+11–17 px controls and panels, a restrained matte forest accent, original
+inline outline icons, and native system typography provide a quiet product
+appearance. Avoid decorative glass, gradients, copied brand marks, or remote
+assets.
+
+Light, Dark and System modes are equally supported. The system mode inherits
+the OS/browser preference; a user's manual preference is stored only on the
+current browser origin (the launcher may choose a new loopback port). Theme
+changes must not re-render document selections, modify report data, or invoke
+any cleanup. Use separate semantic warning/error/success backgrounds and
+foregrounds for both themes. PDF pixel previews intentionally retain their
+original white page canvas rather than inverting document content.
+
+The location pane is a **coordinate diagram**, not an Excel cell-content
+preview. It shows a reported range and nearby schematic coordinates, never
+reads or displays cell values. Word paragraph preview remains the existing
+explicitly requested local modal with its warning. Document selection navigates
+the rendered reports; filters and export/cleanup scopes remain unchanged.

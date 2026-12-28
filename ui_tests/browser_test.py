@@ -40,7 +40,23 @@ def main():
             b=p.chromium.launch(headless=True, **({"executable_path":os.environ["CYBSHIELD_TEST_CHROMIUM"]} if os.getenv("CYBSHIELD_TEST_CHROMIUM") else {}))
             page=b.new_page(viewport={"width":1440,"height":920},device_scale_factor=1)
             errors=[];page.on("pageerror",lambda e: errors.append(str(e)))
+            page.emulate_media(color_scheme="dark")
             page.goto(f"http://127.0.0.1:{server.server_port}")
+            root = page.locator("html")
+            expect(root).to_have_attribute("data-theme","system")
+            assert page.evaluate("getComputedStyle(document.documentElement).colorScheme")=="dark"
+            page.get_by_role("button",name="Light theme").click()
+            expect(root).to_have_attribute("data-theme","light")
+            assert page.evaluate("getComputedStyle(document.documentElement).colorScheme")=="light"
+            page.reload()
+            expect(root).to_have_attribute("data-theme","light")
+            expect(page.get_by_role("button",name="Light theme")).to_have_attribute("aria-pressed","true")
+            page.get_by_role("button",name="Dark theme").click()
+            assert page.evaluate("getComputedStyle(document.documentElement).colorScheme")=="dark"
+            page.emulate_media(color_scheme="light")
+            assert page.evaluate("getComputedStyle(document.documentElement).colorScheme")=="dark"
+            page.get_by_role("button",name="System theme").click()
+            assert page.evaluate("getComputedStyle(document.documentElement).colorScheme")=="light"
             page.get_by_role("button",name="Try demo").click()
             assert page.locator("#total").inner_text()=="4"
             assert "1.0 RC5" in page.locator(".brand").inner_text()
@@ -112,8 +128,14 @@ def main():
             assert "broken.docx" in page.locator("#results article").first.inner_text()
             page.locator("#risk-filter").select_option("high")
             expect(page.locator("#results article")).to_have_count(2)
+            expect(page.locator("#document-list .doc-entry")).to_have_count(2)
+            page.locator("#document-list .doc-entry").last.click()
+            expect(page.locator("#document-list .doc-entry").last).to_have_attribute("aria-current","true")
+            assert "same.xlsx" in page.locator("#location-preview").inner_text()
             page.locator("#risk-filter").select_option("no_findings")
             expect(page.locator("#filtered-empty")).to_be_visible()
+            expect(page.locator("#document-list .doc-entry")).to_have_count(0)
+            assert "same.xlsx" not in page.locator("#location-preview").inner_text()
             # Filtering does not silently change which originals batch handles.
             page.locator("#risk-filter").select_option("high")
             expect(page.locator("#batch-clean")).to_be_enabled()
@@ -261,6 +283,28 @@ def main():
             page.locator("#files").set_input_files({"name":"recovery.xlsx","mimeType":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","buffer":independent_recovery()})
             expect(page.locator("#results")).to_contain_text("Ячейки с формулами",timeout=20000)
             expect(page.locator("#results")).to_contain_text("Исключено скрытых обычных ячеек: 7")
+            expect(page.locator("#document-list .doc-entry")).to_have_count(1)
+            page.locator(".finding").filter(has_text="PII_CELL_INN").get_by_role("button",name="Координаты").click()
+            expect(page.locator("#location-preview")).to_contain_text("B2:B3")
+            expect(page.locator("#location-preview .coordinate-map td.hit")).to_have_count(2)
+            assert "PRIVATE_" not in page.locator("#location-preview").inner_text()
+            page.locator(".finding").filter(has_text="PII_CELL_REPEAT").get_by_role("button",name="Координаты").click()
+            page.locator("#location-preview select").select_option("D3")
+            expect(page.locator("#location-preview .location-address")).to_have_text("D3")
+            expect(page.locator("#location-preview .coordinate-map td.hit")).to_have_count(1)
+            page.set_viewport_size({"width":1440,"height":920})
+            page.get_by_role("button",name="Тёмная тема").click()
+            assert page.evaluate("getComputedStyle(document.documentElement).colorScheme")=="dark"
+            page.screenshot(path=str(screens/"inspector-dark.png"),full_page=True)
+            page.get_by_role("button",name="Светлая тема").click()
+            page.screenshot(path=str(screens/"inspector-light.png"),full_page=True)
+            for width in (390,768,1024,1440):
+                page.set_viewport_size({"width":width,"height":844})
+                assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), width
+            page.set_viewport_size({"width":390,"height":844})
+            page.get_by_role("button",name="Тёмная тема").click()
+            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+            page.screenshot(path=str(screens/"inspector-dark-mobile.png"),full_page=True)
             expect(page.get_by_role("button",name="Удалить ПДн в копии XLSX")).to_have_count(0)
             page.once("dialog",lambda d:d.accept())
             with page.expect_download() as simplified:
@@ -271,6 +315,7 @@ def main():
             with zipfile.ZipFile(io.BytesIO(simplified_bytes)) as z:
                 assert b"PRIVATE_" not in b"".join(z.read(n) for n in z.namelist())
             expect(page.locator(".xlsx-content-actions .cleanup-result")).to_contain_text("Исключено ячеек с формулами: 1")
+            page.get_by_role("button",name="Светлая тема").click()
             page.locator("#clear").click()
             page.locator("#files").set_input_files({"name":"text.pdf","mimeType":"application/pdf","buffer":text_pdf()})
             expect(page.locator("#results")).to_contain_text("PII_EMAIL",timeout=20000)
@@ -324,6 +369,8 @@ def main():
             offline.on("request",lambda r:remote_requests.append(r.url) if r.url.startswith(("http:","https:")) else None)
             offline.goto((Path(__file__).resolve().parents[1]/"demo.html").as_uri())
             expect(offline.locator("#total")).to_have_text("4")
+            offline.get_by_role("button",name="Dark theme").click()
+            assert offline.evaluate("getComputedStyle(document.documentElement).colorScheme")=="dark"
             assert offline.locator("#choose").is_disabled()
             assert offline.get_by_role("button",name="Clean metadata & download").count()==0
             assert offline.locator("#batch-clean").is_disabled()

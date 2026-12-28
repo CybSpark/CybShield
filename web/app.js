@@ -39,6 +39,8 @@ Object.assign(en,{wordSelect:"Select paragraphs to clean",wordSelected:"Clean se
 Object.assign(ru,{wordSelect:"Выбрать абзацы для очистки",wordSelected:"Очистить выбранные абзацы",wordSelectLimit:"При более чем 100 затронутых абзацах доступна только очистка всех находок.",wordPartialConfirm:"Создать отдельный ЧАСТИЧНО очищенный DOCX? Невыбранные находки останутся. Оформление и метаданные будут удалены. Не считайте копию обезличенной.",wordPartialDone:"Частичная копия Word проверена",wordContext:"Столбец ПДн",wordPattern:"Совпадение по шаблону"});
 Object.assign(en,{xlsxRecovery:"Create simplified cleaned copy",xlsxRecoveryDetail:"Only ordinary cell values are exported. Formulas (including cached results), hidden rows, columns and sheets are omitted. Hidden sheets become empty placeholders. Formatting, sheet names and metadata are removed. Check the copy before use.",xlsxRecoveryConfirm:"Create a simplified cleaned copy? Formulas, their results, hidden data and formatting will be omitted. This is a new file, not a fully anonymized or calculated workbook.",xlsxOmittedFormula:"Formula cells omitted",xlsxOmittedHidden:"Hidden static cells omitted",xlsxVisibleCandidates:"Ordinary candidate cells removed",xlsxBlockers:"Why normal cleanup is unavailable"});
 Object.assign(ru,{xlsxRecovery:"Создать упрощённую очищенную копию",xlsxRecoveryDetail:"Копируются только обычные значения. Формулы вместе с кэшированными результатами, скрытые строки, столбцы и листы исключаются. Скрытые листы заменяются пустыми. Оформление, имена листов и метаданные не переносятся. Проверьте копию перед использованием.",xlsxRecoveryConfirm:"Создать упрощённую очищенную копию? Формулы вместе с результатами, скрытые данные и оформление будут исключены. Это отдельный файл, не полностью обезличенная и не расчётная книга.",xlsxOmittedFormula:"Исключено ячеек с формулами",xlsxOmittedHidden:"Исключено скрытых обычных ячеек",xlsxVisibleCandidates:"Удаляемых обычных ячеек с ПДн",xlsxBlockers:"Почему обычная очистка недоступна"});
+Object.assign(en,{documents:"Documents",sessionDocuments:"Current session",appearance:"Appearance",theme_light:"Light theme",theme_dark:"Dark theme",theme_system:"System theme",locationPanel:"Location in document",coordinatePrivacy:"Only reported coordinates are displayed here, not document contents.",piiMatches:"PII matches",noDocuments:"No inspected files",locationEmpty:"Add documents to see exact locations.",locationNoFinding:"No highlighted findings for this file.",locationOnlyPart:"Only the inspected part is known.",chooseLocation:"Reported location",coordinateDiagram:"Coordinate diagram · not worksheet contents",locate:"Locate"});
+Object.assign(ru,{documents:"Документы",sessionDocuments:"Текущая сессия",appearance:"Оформление",theme_light:"Светлая тема",theme_dark:"Тёмная тема",theme_system:"Системная тема",locationPanel:"Место в документе",coordinatePrivacy:"Здесь показаны только найденные координаты, а не содержимое файла.",piiMatches:"совпадений ПДн",noDocuments:"Нет проверенных файлов",locationEmpty:"Добавьте документы, чтобы увидеть места обнаружения.",locationNoFinding:"В этом файле нет отмеченных замечаний.",locationOnlyPart:"Известна только проверенная часть документа.",chooseLocation:"Место обнаружения",coordinateDiagram:"Схема координат · не содержимое листа",locate:"Координаты"});
 const XLSX_BLOCKERS={formula:["Formula cells","Ячейки с формулами"],hidden_sheet:["Hidden sheets","Скрытые листы"],hidden_row:["Hidden rows","Скрытые строки"],hidden_column:["Hidden columns","Скрытые столбцы"],complex_formula:["Shared, array or complex formula","Общая, массивная или сложная формула"],ambiguous_header:["Conflicting header rows","Неоднозначные шапки таблиц"],cell_extension:["Unsupported cell extension","Неподдерживаемая структура ячеек"],protected:["Protected workbook or sheet","Защищённая книга или лист"],unknown_visibility:["Uncertain row visibility","Неопределённая видимость строк"],external:["External workbook relationship","Внешняя связь книги"],unsafe_package:["Signature, macro, external, embedded/cache or custom content","Подпись, макросы, внешние данные, вложения, кэш или нестандартное содержимое"],unsupported_package:["Unsupported workbook structure","Неподдерживаемая структура книги"],analysis_limit:["Cell or text analysis limits exceeded","Превышен лимит анализа ячеек или текста"],incomplete:["Inspection incomplete","Проверка неполная"]};
 function xlsxRecoveryEligible(r){const c=r.xlsx_content?.recovery;return !demo&&reportFiles.has(r)&&r.format==="Excel"&&r.status!=="incomplete"&&/\.xlsx$/i.test(r.name)&&c?.eligible===true&&[c.cells,c.omitted_formula,c.omitted_hidden].every(Number.isSafeInteger)&&c.cells>=0&&c.omitted_formula>=0&&c.omitted_hidden>=0&&(c.cells+c.omitted_hidden)>0}
 const VERSION="1.0.0-rc.5", MAX_FILE_BYTES=32*1024*1024, MAX_COMPARISON=64*1024, MAX_MANIFEST=4*1024*1024;
@@ -96,7 +98,7 @@ const maxBatch=128*1024*1024;
 const t=k=>(lang==="ru"?ru:en)[k]||k;
 function el(tag,text,cls){const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(cls)node.className=cls;return node}
 function progress(key,detail=""){progressKey=key;progressDetail=detail;$("progress").textContent=t(key)+(detail?" · "+detail:"")}
-function translate(){document.documentElement.lang=lang;document.querySelectorAll("[data-key]").forEach(n=>n.textContent=t(n.dataset.key));$("lang").textContent=lang==="en"?"RU":"EN";progress(progressKey,progressDetail);render()}
+function translate(){document.documentElement.lang=lang;document.querySelectorAll("[data-key]").forEach(n=>n.textContent=t(n.dataset.key));$("lang").textContent=lang==="en"?"RU":"EN";progress(progressKey,progressDetail);applyTheme(themeMode);render()}
 function selectedGroups(){return Array.from(document.querySelectorAll(".clean-group:checked")).map(n=>n.value)}
 function redactEligible(r){return !demo&&reportFiles.has(r)&&r.format==="PDF"&&r.status!=="incomplete"&&!r.findings.some(f=>["PDF_SIGNATURE","PDF_ENCRYPTED","PDF_FORM","PDF_XFA","PDF_JAVASCRIPT","PDF_AUTO_ACTION","PDF_EXTERNAL_ACTION","PDF_ACTIVE_MEDIA","PDF_LAYERS","PDF_PREVIOUS_REVISION"].includes(f.code))}
 function xlsxEligible(r){return !demo&&reportFiles.has(r)&&r.format==="Excel"&&r.status!=="incomplete"&&/\.xlsx$/i.test(r.name)&&r.xlsx_content?.eligible===true&&Number.isSafeInteger(r.xlsx_content.cells)&&r.xlsx_content.cells>0}
@@ -170,6 +172,111 @@ function renderExactLocations(node,f,r){
  }
  node.append(details);
 }
+/* Presentation-only state. Neither document contents nor selection are stored. */
+const themeModes=["light","dark","system"];
+let themeMode="system";
+try{const saved=localStorage.getItem("cybshield-theme");if(themeModes.includes(saved))themeMode=saved}catch{}
+function applyTheme(mode,persist=false){
+ if(!themeModes.includes(mode))return;
+ themeMode=mode;document.documentElement.dataset.theme=themeMode;
+ for(const button of document.querySelectorAll("[data-theme-mode]")){
+   const m=button.dataset.themeMode, label=t("theme_"+m);
+   button.setAttribute("aria-pressed",String(m===themeMode));button.setAttribute("aria-label",label);button.title=label;
+ }
+ $("theme-switch").setAttribute("aria-label",t("appearance"));
+ if(persist)try{localStorage.setItem("cybshield-theme",themeMode)}catch{}
+}
+let currentReport=null,currentFinding=null,currentAddress="";
+let reportNodes=new Map(),findingNodes=new Map(),documentNodes=new Map();
+function locationDetails(f){
+ return Array.isArray(f?.detail_locations)?f.detail_locations.filter(x=>typeof x==="string"&&x.length<=60).slice(0,100):[];
+}
+function firstFinding(r){return r?.findings.find(f=>f.code.startsWith("PII_"))||r?.findings[0]||null}
+function setInspectionTarget(r,f=null){
+ currentReport=r;currentFinding=f||firstFinding(r);currentAddress=locationDetails(currentFinding)[0]||"";
+ updateSelectionStyles();renderLocationPanel();
+}
+function updateSelectionStyles(){
+ for(const [r,node] of reportNodes)node.classList.toggle("is-current",r===currentReport);
+ for(const [f,{row,button}] of findingNodes){row.classList.toggle("is-current",f===currentFinding);button.setAttribute("aria-pressed",String(f===currentFinding))}
+ for(const [r,node] of documentNodes){if(r===currentReport)node.setAttribute("aria-current","true");else node.removeAttribute("aria-current")}
+}
+function documentType(r){
+ const types={Excel:"XLS",Word:"DOC",PowerPoint:"PPT",PDF:"PDF"};return types[r.format]||"FILE";
+}
+function renderDocuments(shown){
+ const list=$("document-list");list.replaceChildren();list.setAttribute("aria-label",t("documents"));documentNodes=new Map();
+ $("document-count").textContent=String(reports.length);
+ for(const r of shown){
+   const button=el("button",undefined,"doc-entry");button.type="button";button.disabled=busy;
+   const information=el("span");information.append(el("span",r.name,"doc-title"),el("span",String(countFindings(r,true))+" "+t("piiMatches")+" · "+t(r.status),"doc-meta"));
+   button.append(el("span",documentType(r),"doc-format"),information);documentNodes.set(r,button);
+   button.addEventListener("click",()=>{setInspectionTarget(r);const report=reportNodes.get(r);if(report){report.focus({preventScroll:true});report.scrollIntoView({block:"start"})}});
+   list.append(button)
+ }
+ if(!shown.length)list.append(el("p",t("noDocuments"),"doc-meta"));
+}
+function cellCoordinate(raw){
+ const m=/^([A-Z]{1,3})([1-9][0-9]{0,6})$/.exec(raw);if(!m||m[0]!==raw)return null;
+ let col=0;for(const letter of m[1])col=col*26+letter.charCodeAt(0)-64;
+ const row=Number(m[2]);return col<=16384&&row<=1048576?{col,row}:null;
+}
+function columnLabel(n){let out="";while(n>0){n--;out=String.fromCharCode(65+n%26)+out;n=Math.floor(n/26)}return out}
+function coordinateRange(raw){
+ const parts=raw.split(":");if(parts.length>2)return null;
+ const a=cellCoordinate(parts[0]),b=cellCoordinate(parts[1]||parts[0]);
+ return a&&b&&b.col>=a.col&&b.row>=a.row?{a,b}:null;
+}
+function coordinateMap(raw){
+ const range=coordinateRange(raw);if(!range)return null;
+ const {a,b}=range,firstCol=Math.min(Math.max(1,a.col-1),16382),firstRow=Math.min(Math.max(1,a.row-1),1048574);
+ const table=el("table",undefined,"coordinate-map");table.setAttribute("aria-label",t("coordinateDiagram")+" "+raw);
+ const head=el("thead"),header=el("tr");header.append(el("th",""));
+ for(let c=firstCol;c<firstCol+3;c++){const th=el("th",columnLabel(c));th.scope="col";header.append(th)}
+ head.append(header);table.append(head);const body=el("tbody");
+ for(let r=firstRow;r<firstRow+3;r++){
+   const line=el("tr"),th=el("th",String(r));th.scope="row";line.append(th);
+   for(let c=firstCol;c<firstCol+3;c++){const hit=r>=a.row&&r<=b.row&&c>=a.col&&c<=b.col;line.append(el("td",hit?"●":"",hit?"hit":""))}
+   body.append(line);
+ }
+ table.append(body);return table;
+}
+function renderLocationPanel(){
+ const box=$("location-preview");box.replaceChildren();
+ const r=currentReport,f=currentFinding;
+ if(!r){box.append(el("p",t("locationEmpty")));return}
+ box.append(el("p",r.name,"location-file"));
+ if(!f){box.append(el("p",t("locationNoFinding")));return}
+ box.append(el("p",lang==="ru"?f.title_ru:f.title,"location-type"),el("p",friendlyLocation(f.location),"location-part"));
+ const addresses=locationDetails(f);
+ if(addresses.length){
+   if(!addresses.includes(currentAddress))currentAddress=addresses[0];
+   if(addresses.length>1){
+     const label=el("label",t("chooseLocation"),"location-select"),select=el("select");
+     for(const a of addresses){const option=el("option",friendlyDetail(a));option.value=a;select.append(option)}
+     select.value=currentAddress;
+     select.addEventListener("change",()=>{currentAddress=select.value;paintLocation(box,f);});
+     label.append(select);box.append(label)
+   }
+   paintLocation(box,f);
+   if(Number.isSafeInteger(f.detail_locations_total)&&f.detail_locations_total>addresses.length)box.append(el("p",t("locationOmitted")+": "+(f.detail_locations_total-addresses.length),"location-part"));
+ }else box.append(el("p",t("locationOnlyPart"),"location-part"));
+}
+function paintLocation(box,f){
+ box.querySelector(".location-diagram")?.remove();
+ const diagram=el("div",undefined,"location-diagram");
+ diagram.append(el("div",friendlyDetail(currentAddress),"location-address"));
+ if(/^Worksheet [1-9]\d* \/ cells$/.test(f.location||"")){
+   const map=coordinateMap(currentAddress);
+   if(map)diagram.append(map,el("p",t("coordinateDiagram"),"location-part"));
+   diagram.append(el("p",t("navigateCells"),"location-part"));
+ }else if(WORD_LOCATION.test(currentAddress)){
+   diagram.append(el("p",t("navigateParagraph"),"location-part"));
+ }
+ const omitted=box.querySelector(".location-part:last-child");
+ if(omitted?.textContent?.startsWith(t("locationOmitted")))box.insertBefore(diagram,omitted);else box.append(diagram)
+}
+
 function renderFindings(body,r){
  const page=Math.min(findingPages.get(r)||0,Math.max(0,Math.ceil(r.findings.length/FINDINGS_PAGE)-1));
  const start=page*FINDINGS_PAGE,end=Math.min(start+FINDINGS_PAGE,r.findings.length);
@@ -177,6 +284,9 @@ function renderFindings(body,r){
    const item=el("div",undefined,"finding"), text=el("div");
    text.append(el("strong",lang==="ru"?f.title_ru:f.title),el("small",friendlyLocation(f.location)+" · "+f.code));
    renderExactLocations(text,f,r);
+   const locate=el("button",t("locate"),"secondary finding-locate");locate.type="button";locate.disabled=busy;locate.setAttribute("aria-pressed","false");
+   locate.addEventListener("click",()=>{setInspectionTarget(r,f);if(window.innerWidth<=1000)$("location-preview").scrollIntoView({block:"nearest"})});
+   text.append(locate);findingNodes.set(f,{row:item,button:locate});
    item.append(el("span",t(f.severity),"chip "+f.severity),text,el("span","×"+f.count,"finding-count"));
    body.append(item);
  }
@@ -242,10 +352,13 @@ function render(){
  for(const id of ["export","csv","clear"]){$(id).disabled=busy||!reports.length}
  for(const id of ["choose","demo","files"]){$(id).disabled=busy}
  $("drop").setAttribute("aria-disabled",String($("choose").disabled));
- const box=$("results");box.replaceChildren();
+ const box=$("results");box.replaceChildren();reportNodes=new Map();findingNodes=new Map();
+ if(!shown.includes(currentReport)){currentReport=shown[0]||null;currentFinding=firstFinding(currentReport);currentAddress=locationDetails(currentFinding)[0]||""}
+ renderDocuments(shown);
  if(demo){const label=el("div",t("demoLabel"),"report limits");box.append(label,el("p",t("demoClean"),"limits"))}
  for(const r of shown){
    const report=el("article",undefined,"report"), head=el("div",undefined,"report-head"), details=el("div");
+   report.tabIndex=-1;reportNodes.set(r,report);
    details.append(el("h3",r.name),el("small",r.format+" · "+r.findings.length+" "+t("findings")+" · "+r.parts_inspected+" "+t(r.format==="PDF"?"pdfParts":"parts")));
    const risk=bucket(r);head.append(details,el("span",risk==="high"?t("highFile"):t(r.status),"chip "+risk));report.append(head);
    const body=el("div",undefined,"report-body");
@@ -316,6 +429,7 @@ function render(){
    }
    report.append(body);box.append(report);
  }
+ updateSelectionStyles();renderLocationPanel();
 }
 function incomplete(name,reason){return {name,format:"Unknown",status:"incomplete",findings:[],limitations:[reason],parts_inspected:0,sha256:null}}
 function boundedLength(response,max){
@@ -714,6 +828,7 @@ if(typeof openRedact==="function"){
 $("batch-clean").addEventListener("click",()=>{if(!demo)cleanBatch()});
 document.querySelectorAll(".clean-group").forEach(n=>n.addEventListener("change",render));
 $("risk-filter").addEventListener("change",render);$("risk-order").addEventListener("change",render);
+document.querySelectorAll("[data-theme-mode]").forEach(b=>b.addEventListener("click",()=>applyTheme(b.dataset.themeMode,true)));
 $("lang").addEventListener("click",()=>{lang=lang==="en"?"ru":"en";try{localStorage.setItem("cybshield-lang",lang)}catch{};translate()});
 function exportedComparisons(){
  return reports.flatMap((r,index)=>{const result=cleanupResults.get(r);return result&&!result.error?[{index:index+1,name:r.name,...result}]:[]})
