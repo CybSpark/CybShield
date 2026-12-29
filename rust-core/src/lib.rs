@@ -1,10 +1,12 @@
-//! CybShield's dependency-free ASCII pattern core. Text is already normalized
+//! CybShield's dependency-free PII pattern core. Text is already normalized
 //! by the caller. Only counts and code-point offsets are returned.
 #![forbid(unsafe_op_in_unsafe_fn)]
 
 const MAX_CHARS: usize = 2_000_000;
 const MAX_BYTES: usize = MAX_CHARS * 4;
-const MIN_LENGTHS: [usize; 3] = [5, 11, 16];
+mod unicode_rules;
+const MIN_LENGTHS: [usize; 9] = [5, 11, 16, 14, 13, 8, 11, 17, 19];
+const MAX_SPANS: usize = 200_000;
 type Span = [u32; 2];
 
 fn digit(b: u8) -> bool { b.is_ascii_digit() }
@@ -91,11 +93,11 @@ fn codepoints(bytes: &[u8]) -> usize {
 
 // Each rule exactly mimics non-overlapping Python finditer semantics. In
 // particular, an invalid Luhn match consumes its *entire* syntactic card span.
-fn scan(text: &str, mut output: Option<&mut [Span]>) -> Option<[u32; 3]> {
+fn scan(text: &str, mut output: Option<&mut [Span]>) -> Option<[u32; 9]> {
     let b = text.as_bytes();
     if b.len() > MAX_BYTES || codepoints(b) > MAX_CHARS { return None; }
     let rules: [fn(&[u8], usize) -> Option<usize>; 3] = [email, phone, card];
-    let mut counts = [0; 3];
+    let mut counts = [0; 9];
     let mut written = 0;
     for (rule_idx, rule) in rules.into_iter().enumerate() {
         let mut i = 0;
@@ -121,19 +123,58 @@ fn scan(text: &str, mut output: Option<&mut [Span]>) -> Option<[u32; 3]> {
             }
         }
     }
+    // The UTF-8 input is already bounded; this vector is at most 8 MiB.
+    // Unicode match offsets are indices in this code-point array, not bytes.
+    let chars: Vec<char> = text.chars().collect();
+    let unicode: [fn(&[char], usize) -> Option<usize>; 6] = [
+        unicode_rules::snils, unicode_rules::inn, unicode_rules::fio,
+        unicode_rules::birthdate, unicode_rules::passport, unicode_rules::oms,
+    ];
+    // One Unicode traversal; avoid six full scans of large no-match text.
+    // Separate end positions preserve non-overlap independently per rule.
+    let mut next = [0usize;6];
+    let mut grouped: [Vec<Span>;6] = std::array::from_fn(|_| Vec::new());
+    let mut unicode_written=0usize;
+    for (i,c) in chars.iter().copied().enumerate() {
+        let mut mask=unicode_rules::candidate_mask(c);
+        while mask!=0 {
+            let rule_idx=mask.trailing_zeros() as usize;
+            mask&=mask-1;
+            if i<next[rule_idx] || i+MIN_LENGTHS[rule_idx+3]>chars.len() { continue; }
+            if let Some(end)=unicode[rule_idx](&chars,i) {
+                counts[rule_idx+3]+=1;
+                next[rule_idx]=end;
+                if let Some(ref spans)=output {
+                    if written+unicode_written>=spans.len() { return None; }
+                    grouped[rule_idx].push([i as u32,end as u32]);
+                    unicode_written+=1;
+                }
+            }
+        }
+    }
+    if let Some(spans)=output {
+        for rule_spans in grouped {
+            let end=written+rule_spans.len();
+            spans.get_mut(written..end)?.copy_from_slice(&rule_spans);
+            written=end;
+        }
+    }
     Some(counts)
 }
 
 #[no_mangle]
-pub extern "C" fn cybshield_pii_abi_version() -> u32 { 1 }
+pub extern "C" fn cybshield_pii_abi_version() -> u32 { 2 }
 
-/// Count (ordered email, phone, Luhn card) and optionally fill code-point spans.
+#[no_mangle]
+pub extern "C" fn cybshield_pii_unicode_version() -> u32 { unicode_rules::UNICODE_VERSION }
+
+/// Count (email, phone, Luhn card, SNILS, INN, FIO, birthdate, passport, OMS) and optionally fill code-point spans.
 /// Return 0 on success; 1 for invalid UTF-8/length/shape/insufficient capacity.
 /// Counts are only copied on total success. The caller must ignore partial spans on error.
 ///
 /// # Safety
 /// Caller must supply a readable input buffer of len bytes, a writable
-/// nonoverlapping counts array of 3 u32s, and either a null spans pointer and
+/// nonoverlapping counts array of 9 u32s, and either a null spans pointer and
 /// cap 0 or a writable nonoverlapping spans array of cap pairs. All buffers
 /// remain live for the duration of this synchronous call.
 #[no_mangle]
@@ -141,7 +182,7 @@ pub unsafe extern "C" fn cybshield_pii_scan(
     data: *const u8, len: usize, counts: *mut u32, spans: *mut Span, cap: usize,
 ) -> u32 {
     if data.is_null() || counts.is_null() || len > MAX_BYTES ||
-        cap > MAX_CHARS || (spans.is_null() && cap != 0) { return 1; }
+        cap > MAX_SPANS || (spans.is_null() && cap != 0) { return 1; }
     // SAFETY: the C caller satisfies the buffer contract above; Rust checks
     // lengths, UTF-8, and every write within those declared bounds.
     let bytes = unsafe { std::slice::from_raw_parts(data, len) };
@@ -150,7 +191,7 @@ pub unsafe extern "C" fn cybshield_pii_scan(
         Some(unsafe { std::slice::from_raw_parts_mut(spans, cap) })
     };
     let Some(result) = scan(s, out) else { return 1; };
-    unsafe { std::ptr::copy_nonoverlapping(result.as_ptr(), counts, 3); }
+    unsafe { std::ptr::copy_nonoverlapping(result.as_ptr(), counts, 9); }
     0
 }
 
@@ -161,7 +202,7 @@ mod tests {
     fn exact_ascii_and_codepoint_spans() {
         let s = "😀я a@b.c +7 (900) 000-00-00 4111 1111 1111 1111";
         let mut ranges = [[0;2];3];
-        assert_eq!(scan(s, Some(&mut ranges)), Some([1,1,1]));
+        assert_eq!(scan(s, Some(&mut ranges)), Some([1,1,1,0,0,0,0,0,0]));
         assert_eq!(&ranges[0], &[3,8]);
         let chars: Vec<char> = s.chars().collect();
         assert_eq!(ranges.iter().map(|[a,b]| chars[*a as usize..*b as usize].iter().collect::<String>()).collect::<Vec<_>>(),
@@ -169,16 +210,16 @@ mod tests {
     }
     #[test]
     fn invalid_and_overlap_boundaries() {
-        assert_eq!(scan("0+79000000000 8(900)0000000 4111111111111112 0000000000000000", None), Some([0,1,0]));
-        assert_eq!(scan("x@a.b.c.", None), Some([1,0,0]));
-        assert_eq!(scan("1234 5678 9012 3456 4111 1111 1111 1111", None), Some([0,0,1]));
+        assert_eq!(scan("0+79000000000 8(900)0000000 4111111111111112 0000000000000000", None).unwrap()[..3], [0,1,0]);
+        assert_eq!(scan("x@a.b.c.", None), Some([1,0,0,0,0,0,0,0,0]));
+        assert_eq!(scan("1234 5678 9012 3456 4111 1111 1111 1111", None), Some([0,0,1,0,0,0,0,0,0]));
         assert_eq!(scan("a@b.c", Some(&mut [])), None);
     }
     #[test]
     fn abi_failure_keeps_counts() {
-        let mut counts = [7u32;3];
+        let mut counts = [7u32;9];
         let bad = [0xffu8];
         assert_eq!(unsafe { cybshield_pii_scan(bad.as_ptr(), 1, counts.as_mut_ptr(), std::ptr::null_mut(), 0) }, 1);
-        assert_eq!(counts, [7;3]);
+        assert_eq!(counts, [7;9]);
     }
 }

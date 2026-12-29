@@ -13,6 +13,7 @@ on:
       - 'pii_native.py'
       - 'rust-core/**'
       - 'tests/test_rust_pii.py'
+      - 'ci/benchmark_pii.py'
       - 'xlsx_privacy.py'
       - 'docx_privacy.py'
       - 'tests/test_docx_content.py'
@@ -80,6 +81,9 @@ jobs:
           $env:CYBSHIELD_TEST_REQUIRE_RUST = '1'
           & .\.venv-build\Scripts\python.exe -B -m unittest discover -s tests -p test_rust_pii.py -v
           if ($LASTEXITCODE -ne 0) { throw 'Native parity failed' }
+          $env:CYBSHIELD_BENCH_RUST = (rustc --version).Trim()
+          & .\.venv-build\Scripts\python.exe ci/benchmark_pii.py pii-benchmark-windows.json
+          if ($LASTEXITCODE -ne 0) { throw 'Synthetic benchmark verification failed' }
           $notices = Join-Path (rustc --print sysroot).Trim() 'share/doc/rust'
           New-Item -ItemType Directory -Force rust-notices | Out-Null
           Get-ChildItem $notices -File | Where-Object { $_.Name -match '^(LICENSE|COPYRIGHT|NOTICE)' } | Copy-Item -Destination rust-notices
@@ -95,7 +99,7 @@ jobs:
           $hash = (Get-FileHash -Algorithm SHA256 dist/CybShield-Windows-x64.exe).Hash.ToLower()
           "$hash  CybShield-Windows-x64.exe" | Set-Content -Encoding ascii dist/SHA256SUMS.txt
           Get-Content dist/SHA256SUMS.txt
-          @("source_commit=$env:GITHUB_SHA", (rustc --version), (cargo --version), "backend=rust-shadow-v1", "dll_sha256=$((Get-FileHash rust-core/target/release/cybshield_pii.dll -Algorithm SHA256).Hash.ToLowerInvariant())", "rust_notices_sha256=$((Get-FileHash CybShield-Rust-Notices.zip -Algorithm SHA256).Hash.ToLowerInvariant())") | Set-Content -Encoding ascii dist/RUST-CORE-BUILD.txt
+          @("source_commit=$env:GITHUB_SHA", (rustc --version), (cargo --version), "backend=rust-shadow-v2", "dll_sha256=$((Get-FileHash rust-core/target/release/cybshield_pii.dll -Algorithm SHA256).Hash.ToLowerInvariant())", "rust_notices_sha256=$((Get-FileHash CybShield-Rust-Notices.zip -Algorithm SHA256).Hash.ToLowerInvariant())") | Set-Content -Encoding ascii dist/RUST-CORE-BUILD.txt
       - name: Record exact build environment, enforced lock and verified receipt
         run: .\.venv-build\Scripts\python.exe -B record_build_environment.py --project CybShield --artifact dist/CybShield-Windows-x64.exe --notice-archive CybShield-Third-Party-Licenses.zip --pip-report pip-build-install.json --lock ci/windows-build-lock.txt --install-receipt pip-build-install-receipt.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -106,6 +110,7 @@ jobs:
             dist/SHA256SUMS.txt
             dist/BUILD-ENVIRONMENT.json
             dist/RUST-CORE-BUILD.txt
+            pii-benchmark-windows.json
             CybShield-Rust-Notices.zip
             CybShield-Third-Party-Licenses.zip
           if-no-files-found: error

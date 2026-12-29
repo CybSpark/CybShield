@@ -27,7 +27,7 @@ exe = Path(sys.argv[1]).resolve()
 # The diagnostic runs a fixed synthetic Unicode-offset self-test and emits only
 # the backend label. The following smoke tests exercise the real HTTP entry point.
 native = subprocess.run([str(exe), "pii-backend"], check=True, capture_output=True, text=True, timeout=60)
-assert native.stdout.strip() == "rust-shadow-v1", "Frozen Rust backend unavailable"
+assert native.stdout.strip() == "rust-shadow-v2", "Frozen Rust backend unavailable"
 with socket.socket() as sock:
     sock.bind(("127.0.0.1", 0))
     port = sock.getsockname()[1]

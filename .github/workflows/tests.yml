@@ -27,6 +27,15 @@ jobs:
         run: python -m unittest discover -s tests -v
       - run: node --check web/app.js
       - run: node tests/test_comparison_js.js
+      - name: Synthetic performance benchmark
+        if: matrix.python == '3.12'
+        run: CYBSHIELD_BENCH_RUST="$(rustc --version)" python ci/benchmark_pii.py pii-benchmark-linux.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: matrix.python == '3.12'
+        with:
+          name: pii-benchmark-linux
+          path: pii-benchmark-linux.json
+          if-no-files-found: error
   browser:
     runs-on: ubuntu-latest
     steps:
@@ -38,7 +47,7 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r requirements-dev.txt
       - run: cargo build --release --offline --locked --manifest-path rust-core/Cargo.toml
-      - run: test "$(python cybshield.py pii-backend)" = "rust-shadow-v1"
+      - run: test "$(python cybshield.py pii-backend)" = "rust-shadow-v2"
       - run: python -m playwright install --with-deps chromium
       - run: python build_demo.py && git diff --exit-code -- demo.html
       - run: python ui_tests/browser_test.py

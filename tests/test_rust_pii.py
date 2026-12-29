@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from pii_native import backend_name, scan_native
 from pii_patterns import (
-    ASCII_CODES, CARD, PATTERNS, NORMALIZATION, _reference_ascii,
+    NATIVE_CODES, CARD, PATTERNS, NORMALIZATION, _reference_native,
     count_patterns, match_spans, count_units, luhn,
 )
 
@@ -55,23 +55,48 @@ def corpus():
     for _ in range(2500):
         chunks = [rng.choice(segments) if rng.random()<0.45 else "".join(rng.choices(alphabet,k=rng.randrange(0,100))) for _ in range(rng.randrange(1,9))]
         fixed.append("".join(chunks))
+    # All Unicode/labeled categories, adjacency and exact case/decimal
+    # semantics. No real identifiers; generated repeated/fake digits only.
+    identifiers=[
+        "СНИЛС №١٢٣٤٥٦٧٨٩٠١","ſnİls12345678901","ёСНИЛС 12345678901","123-456-789 01",
+        "ИНН ١٢٣٤٥٦٧٨٩٠","İNN 123456789012","ıNN 0000000000","ИНН 12345678901",
+        "ФИО: Тестов Иван Иванович","Ф.И.О. Ёжов Ёж Ёжович","ФИО Тестов Ив","ФИО Тестов иван",
+        "ФИО Т"+"е"*39+" Тестов","ФИО Т"+"е"*40+" Тестов","ФИО Тестов Иван "+"И"+"в"*43,
+        "дата рождения 1.2.1999","DATE OF BİRTH 2١.1.20١٢","DOB 31/12/1999","DOB 0.1.1999",
+        "DOB 31/13/1999","DOB 0١/01/1999","DOB 1/١/1999","DOB 1/12/19١٢","DOB 1/12/1999١",
+        "ПАСПОРТА №١٢ ٣٤ ٥٦٧٨٩٠","Passport 00 00 000000","paſſport00-00-000000",
+        "паспорт 00 00 000000١","полиса\u001c\nОМС 0000 0000 0000 0000",
+        "полис ОМС١٢٣٤٥٦٧٨٩٠١٢٣٤٥٦","полисОМС 0000 0000 0000 0000",
+        "ОМС 0000 0000 0000 00000","полис "+" "*150+"ОМС 0000 0000 0000 0000",
+        "СНИЛС	№ 00000000000","СНИЛС---------00000000000","ИНН №------0000000000",
+        "١123-456-789 01","١٢٣-٤٥٦-٧٨٩ ٠١","²ИНН0000000000","aИНН 0000000000",
+        "а́ИНН0000000000","😀ИНН0000000000","𝒂ИНН0000000000",
+        "ИНН １２３４５６７８９０","ФИО Тестов Иван",
+    ]
+    fixed.extend(identifiers)
+    for _ in range(650):
+        chunks=[rng.choice(identifiers) if rng.random()<0.75 else rng.choice(["²","😀","а","𐐀","́","١"," ","\0","-"," "]) for _ in range(rng.randrange(1,7))]
+        fixed.append("".join(chunks))
+    # Pathological-looking OCR text, long near misses, and multilingual boundaries.
+    fixed.extend(["a"*64+"@x."+"b"*64,"a"*4096+"@x.test","полис"+" "*4096+"не ОМС",
+                  "ИНН"+" "*3000+"1234567890","😀"*4096+"ИНН 0000000000"])
     return fixed
 
 
 class NativeTests(unittest.TestCase):
     def setUp(self):
         if os.environ.get("CYBSHIELD_TEST_REQUIRE_RUST") == "1":
-            self.assertEqual(backend_name(),"rust-shadow-v1")
+            self.assertEqual(backend_name(),"rust-shadow-v2")
 
     def test_exact_native_count_and_raw_span_parity(self):
-        if backend_name() != "rust-shadow-v1":
+        if backend_name() != "rust-shadow-v2":
             self.skipTest("Optional Rust core not compiled")
         for idx,text in enumerate(corpus()):
             normalized=text.translate(NORMALIZATION)
             for spans in (False,True):
                 # Failure messages expose only fixture IDs, not matching data.
                 self.assertEqual(scan_native(normalized,include_spans=spans),
-                                 _reference_ascii(normalized,include_spans=spans),
+                                 _reference_native(normalized,include_spans=spans),
                                  f"synthetic case #{idx}, spans={spans}")
 
     def test_full_migration_equivalent_and_limits(self):
@@ -81,15 +106,15 @@ class NativeTests(unittest.TestCase):
             self.assertEqual(match_spans(text),spans,f"synthetic case #{idx}")
         self.assertEqual(count_units(["x"*8,"a@b.c"],max_chars=8),(Counter(),8,True))
         self.assertEqual(count_units(["a@","b.c"]),(Counter(),5,False))
-        if backend_name()=="rust-shadow-v1":
+        if backend_name()=="rust-shadow-v2":
             large="я"*(2_000_000-5)+"a@b.c"
-            self.assertEqual(scan_native(large,include_spans=True),((1,0,0),[(1_999_995,2_000_000)]))
+            self.assertEqual(scan_native(large,include_spans=True),((1,0,0,0,0,0,0,0,0),[(1_999_995,2_000_000)]))
             self.assertIsNone(scan_native(large+"x"))
 
     def test_fallback_on_absent_invalid_and_semantic_mismatch(self):
         text="😀a@b.c +79000000000 4111111111111111"
         expected=original(text)
-        for native in (None, ((0,0,0),None), ((1,1,1),[(1,5),(6,10),(10,15)])):
+        for native in (None, ((0,)*9,None), ((1,1,1,0,0,0,0,0,0),[(1,5),(6,10),(10,15)])):
             with patch("pii_patterns.scan_native",return_value=native):
                 self.assertEqual(count_patterns(text),expected[0])
                 self.assertEqual(match_spans(text),expected[1])
@@ -97,6 +122,23 @@ class NativeTests(unittest.TestCase):
             self.assertEqual(backend_name(),"python")
             self.assertEqual(count_patterns(text),expected[0])
             self.assertEqual(match_spans(text),expected[1])
+
+    def test_all_nine_rules_and_unicode_version_handshake(self):
+        text="a@b.c +79000000000 4111111111111111 СНИЛС 00000000000 ИНН 0000000000 ФИО Тестов Иван DOB 1.2.1999 паспорт 00 00 000000 ОМС 0000 0000 0000 0000"
+        self.assertEqual(len(count_patterns(text)),9)
+        if backend_name()=="rust-shadow-v2":
+            import pii_native,unicodedata
+            parts=tuple(map(int,unicodedata.unidata_version.split(".")))
+            expected=parts[0]*10000+parts[1]*100+parts[2]
+            self.assertEqual(pii_native._LIBRARY.cybshield_pii_unicode_version(),expected)
+            with patch("pii_native.unicodedata.unidata_version","0.0.0"):
+                self.assertIsNone(pii_native._load())
+            with patch("pii_native.MAX_SPANS",1):
+                dense="a@b.c d@e.f"
+                self.assertIsNone(scan_native(dense,include_spans=True))
+                self.assertEqual(match_spans(dense),[(0,5),(6,11)])
+            self.assertEqual(scan_native(text,include_spans=True),
+                             _reference_native(text,include_spans=True))
 
     def test_native_result_shape_is_validated(self):
         class Fake:
@@ -112,9 +154,9 @@ class NativeTests(unittest.TestCase):
                 self.assertIsNone(scan_native("a@b.c",include_spans=True))
 
     def test_no_spans_for_empty_or_nonmatching_input(self):
-        if backend_name()=="rust-shadow-v1":
-            self.assertEqual(scan_native("",include_spans=True),((0,0,0),[]))
-            self.assertEqual(scan_native("😀",include_spans=True),((0,0,0),[]))
+        if backend_name()=="rust-shadow-v2":
+            self.assertEqual(scan_native("",include_spans=True),((0,0,0,0,0,0,0,0,0),[]))
+            self.assertEqual(scan_native("😀",include_spans=True),((0,0,0,0,0,0,0,0,0),[]))
 
 
 if __name__=="__main__":

@@ -8,9 +8,12 @@ preview; unavailable or invalid native results are never used.
 import ctypes
 from pathlib import Path
 import sys
+import unicodedata
 
 MAX_CHARS = 2_000_000
-MIN_LENGTHS = (5, 11, 16)
+MIN_LENGTHS = (5, 11, 16, 14, 13, 8, 11, 17, 19)
+MAX_SPANS = 200_000
+ABI = 2
 Span = ctypes.c_uint32 * 2
 
 
@@ -35,7 +38,14 @@ def _load():
         lib = ctypes.CDLL(str(dll), **({"winmode": 0x900} if sys.platform == "win32" else {}))
         lib.cybshield_pii_abi_version.argtypes = []
         lib.cybshield_pii_abi_version.restype = ctypes.c_uint32
-        if lib.cybshield_pii_abi_version() != 1:
+        if lib.cybshield_pii_abi_version() != ABI:
+            return None
+        lib.cybshield_pii_unicode_version.argtypes = []
+        lib.cybshield_pii_unicode_version.restype = ctypes.c_uint32
+        parts = tuple(map(int, unicodedata.unidata_version.split(".")))
+        if len(parts) != 3 or any(not 0 <= v < 100 for v in parts):
+            return None
+        if lib.cybshield_pii_unicode_version() != parts[0]*10000+parts[1]*100+parts[2]:
             return None
         lib.cybshield_pii_scan.argtypes = [
             ctypes.c_char_p, ctypes.c_size_t, ctypes.POINTER(ctypes.c_uint32),
@@ -54,8 +64,9 @@ def backend_name():
     """Report only backend capability, never input, matches, or user paths."""
     if _LIBRARY is None:
         return "python"
-    sample="😀a@b.c"
-    return "rust-shadow-v1" if scan_native(sample,include_spans=True)==((1,0,0),[(1,6)]) else "python"
+    sample="😀a@b.c ИНН 1234567890"
+    expected=((1,0,0,0,1,0,0,0,0),[(1,6),(7,21)])
+    return "rust-shadow-v2" if scan_native(sample,include_spans=True)==expected else "python"
 
 
 def scan_native(text, *, include_spans=False):
@@ -69,8 +80,8 @@ def scan_native(text, *, include_spans=False):
         return None
     try:
         encoded = text.encode("utf-8")
-        counts = (ctypes.c_uint32 * 3)()
-        capacity = sum(len(text) // n for n in MIN_LENGTHS) if include_spans else 0
+        counts = (ctypes.c_uint32 * len(MIN_LENGTHS))()
+        capacity = min(MAX_SPANS, sum(len(text) // n for n in MIN_LENGTHS)) if include_spans else 0
         spans = (Span * capacity)() if include_spans else None
         if lib.cybshield_pii_scan(encoded, len(encoded), counts, spans, capacity) != 0:
             return None
