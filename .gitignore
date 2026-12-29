@@ -5,3 +5,5 @@ reports/
 *.tmp
 .env
 screenshots/
+
+rust-core/target/

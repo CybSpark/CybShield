@@ -19,7 +19,12 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: python -m pip install -r requirements.txt
-      - run: python -m unittest discover -s tests -v
+      - run: rustc --version && cargo test --offline --locked --manifest-path rust-core/Cargo.toml
+      - run: cargo build --release --offline --locked --manifest-path rust-core/Cargo.toml
+      - name: Python baseline and Rust-backed parity, including document integration
+        env:
+          CYBSHIELD_TEST_REQUIRE_RUST: '1'
+        run: python -m unittest discover -s tests -v
       - run: node --check web/app.js
       - run: node tests/test_comparison_js.js
   browser:
@@ -32,6 +37,8 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements-dev.txt
+      - run: cargo build --release --offline --locked --manifest-path rust-core/Cargo.toml
+      - run: test "$(python cybshield.py pii-backend)" = "rust-shadow-v1"
       - run: python -m playwright install --with-deps chromium
       - run: python build_demo.py && git diff --exit-code -- demo.html
       - run: python ui_tests/browser_test.py

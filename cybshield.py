@@ -30,6 +30,7 @@ import zipfile
 from multiprocessing import freeze_support
 from pdf_inspector import inspect_pdf
 from pii_patterns import count_units, count_patterns, MAX_TEXT_CHARS, MAX_TEXT_UNITS
+from pii_native import backend_name
 import xlsx_privacy
 import docx_privacy
 from pdf_redact import run_redaction, RedactError
@@ -1389,6 +1390,7 @@ def serve(port, *, open_browser=False):
 def main(argv=None, *, open_browser=False):
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action")
+    sub.add_parser("pii-backend", help="Show the local PII candidate backend (no input)")
     web = sub.add_parser("serve", help="Start a local browser-based inspector")
     web.add_argument("--port", type=int, default=8791)
     scan = sub.add_parser("scan", help="Inspect files or immediate contents of folders")
@@ -1398,6 +1400,9 @@ def main(argv=None, *, open_browser=False):
     args = parser.parse_args(argv)
     if not args.action:
         parser.print_help()
+        return 0
+    if args.action == "pii-backend":
+        print(backend_name())
         return 0
     if args.action == "serve":
         serve(args.port, open_browser=open_browser)

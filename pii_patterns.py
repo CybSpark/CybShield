@@ -1,6 +1,7 @@
 """Conservative local pattern matching. No values are returned or logged."""
 from collections import Counter
 import re
+from pii_native import scan_native
 
 MAX_TEXT_CHARS = 2_000_000
 MAX_TEXT_UNITS = 100_000
@@ -32,13 +33,46 @@ def luhn(digits):
     return total%10==0
 
 
+ASCII_CODES = ("PII_EMAIL", "PII_PHONE", "PII_CARD")
+NORMALIZATION = str.maketrans("０１２３４５６７８９＋＠．\u00a0\u202f","0123456789+@.  ")
+
+
+def _reference_ascii(text, *, include_spans=False):
+    """Preserve the exact baseline ASCII rules, including finditer order."""
+    counts=[]
+    spans=[] if include_spans else None
+    for code in ASCII_CODES:
+        pattern=CARD if code=="PII_CARD" else PATTERNS[code]
+        count=0
+        for match in pattern.finditer(text):
+            if code=="PII_CARD" and not luhn(re.sub(r"[^0-9]","",match.group())):
+                continue
+            count+=1
+            if include_spans:
+                spans.append(match.span())
+        counts.append(count)
+    return tuple(counts),spans
+
+
+def _ascii_matches(text, *, include_spans=False):
+    # Preview safety gate: compare *every* native count or raw span against
+    # the Python reference. A missing DLL, ABI/sizing error, or disagreement
+    # uses Python, so migration cannot weaken existing privacy detection.
+    # This first stage deliberately makes no speedup claim.
+    native=scan_native(text,include_spans=include_spans)
+    reference=_reference_ascii(text,include_spans=include_spans)
+    return native if native is not None and native==reference else reference
+
+
 def count_patterns(text):
     """Fixed code/count only; matching data never leaves this function."""
-    text=text.translate(str.maketrans("０１２３４５６７８９＋＠．\u00a0\u202f","0123456789+@.  "))
+    text=text.translate(NORMALIZATION)
+    ascii_counts,_=_ascii_matches(text)
+    by_code=dict(zip(ASCII_CODES,ascii_counts))
     found=Counter()
     for code, pattern in PATTERNS.items():
-        found[code]=sum(1 for _ in pattern.finditer(text))
-    found["PII_CARD"]=sum(luhn(re.sub(r"[^0-9]","",m.group())) for m in CARD.finditer(text))
+        found[code]=by_code[code] if code in by_code else sum(1 for _ in pattern.finditer(text))
+    found["PII_CARD"]=by_code["PII_CARD"]
     return +found
 
 
@@ -57,9 +91,9 @@ def count_units(units, *, max_chars=MAX_TEXT_CHARS, max_units=MAX_TEXT_UNITS):
 
 def match_spans(text):
     """Union of local candidate spans; normalization preserves code-point offsets."""
-    normalized=text.translate(str.maketrans("０１２３４５６７８９＋＠．\u00a0\u202f","0123456789+@.  "))
-    spans=[m.span() for pattern in PATTERNS.values() for m in pattern.finditer(normalized)]
-    spans.extend(m.span() for m in CARD.finditer(normalized) if luhn(re.sub(r"[^0-9]","",m.group())))
+    normalized=text.translate(NORMALIZATION)
+    _,spans=_ascii_matches(normalized,include_spans=True)
+    spans.extend(m.span() for code,pattern in PATTERNS.items() if code not in ASCII_CODES for m in pattern.finditer(normalized))
     merged=[]
     for start,end in sorted(spans):
         if merged and start<=merged[-1][1]:

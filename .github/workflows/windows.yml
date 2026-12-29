@@ -2,7 +2,7 @@ name: Windows standalone
 on:
   workflow_call:
   push:
-    branches: [main, preview/pii-content, preview/word-content]
+    branches: [main, preview/pii-content, preview/word-content, preview/rust-core]
     paths:
       - 'cybshield.py'
       - 'pdf_inspector.py'
@@ -10,6 +10,9 @@ on:
       - 'worker_limits.py'
       - 'collect_licenses.py'
       - 'pii_patterns.py'
+      - 'pii_native.py'
+      - 'rust-core/**'
+      - 'tests/test_rust_pii.py'
       - 'xlsx_privacy.py'
       - 'docx_privacy.py'
       - 'tests/test_docx_content.py'
@@ -64,8 +67,26 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Locked wheel dependency graph check failed' }
       - name: Collect exact dependency, project and runtime license notices
         run: .\.venv-build\Scripts\python.exe -B collect_licenses.py --project CybShield
+      - name: Build and verify local Rust candidate core
+        shell: pwsh
+        run: |
+          rustc --version
+          if ($LASTEXITCODE -ne 0) { throw 'Rust toolchain unavailable' }
+          if (!(rustc -vV | Select-String '^host: x86_64-pc-windows-msvc$')) { throw 'Unexpected Rust target' }
+          cargo test --offline --locked --manifest-path rust-core/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { throw 'Rust tests failed' }
+          cargo build --release --offline --locked --manifest-path rust-core/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { throw 'Rust build failed' }
+          $env:CYBSHIELD_TEST_REQUIRE_RUST = '1'
+          & .\.venv-build\Scripts\python.exe -B -m unittest discover -s tests -p test_rust_pii.py -v
+          if ($LASTEXITCODE -ne 0) { throw 'Native parity failed' }
+          $notices = Join-Path (rustc --print sysroot).Trim() 'share/doc/rust'
+          New-Item -ItemType Directory -Force rust-notices | Out-Null
+          Get-ChildItem $notices -File | Where-Object { $_.Name -match '^(LICENSE|COPYRIGHT|NOTICE)' } | Copy-Item -Destination rust-notices
+          if (!(Get-ChildItem rust-notices -File)) { throw 'Rust runtime notices missing' }
+          Compress-Archive -Path rust-notices/* -DestinationPath CybShield-Rust-Notices.zip
       - name: Build unsigned portable executable
-        run: .\.venv-build\Scripts\python.exe -m PyInstaller --clean --noconfirm --onefile --console --name CybShield-Windows-x64 --add-data "web:web" --add-data "LICENSE:." --add-data "THIRD_PARTY_NOTICES.txt:." --add-data "third-party-licenses:third-party-licenses" --collect-all pypdfium2 --collect-all pypdfium2_raw windows_launcher.py
+        run: .\.venv-build\Scripts\python.exe -m PyInstaller --clean --noconfirm --onefile --console --name CybShield-Windows-x64 --add-binary "rust-core/target/release/cybshield_pii.dll:rust-core" --add-data "rust-notices:rust-notices" --add-data "web:web" --add-data "LICENSE:." --add-data "THIRD_PARTY_NOTICES.txt:." --add-data "third-party-licenses:third-party-licenses" --collect-all pypdfium2 --collect-all pypdfium2_raw windows_launcher.py
       - name: Smoke test executable on Windows
         run: .\.venv-build\Scripts\python.exe ui_tests/windows_smoke.py dist/CybShield-Windows-x64.exe
       - name: SHA-256 integrity manifest
@@ -74,6 +95,7 @@ jobs:
           $hash = (Get-FileHash -Algorithm SHA256 dist/CybShield-Windows-x64.exe).Hash.ToLower()
           "$hash  CybShield-Windows-x64.exe" | Set-Content -Encoding ascii dist/SHA256SUMS.txt
           Get-Content dist/SHA256SUMS.txt
+          @("source_commit=$env:GITHUB_SHA", (rustc --version), (cargo --version), "backend=rust-shadow-v1", "dll_sha256=$((Get-FileHash rust-core/target/release/cybshield_pii.dll -Algorithm SHA256).Hash.ToLowerInvariant())", "rust_notices_sha256=$((Get-FileHash CybShield-Rust-Notices.zip -Algorithm SHA256).Hash.ToLowerInvariant())") | Set-Content -Encoding ascii dist/RUST-CORE-BUILD.txt
       - name: Record exact build environment, enforced lock and verified receipt
         run: .\.venv-build\Scripts\python.exe -B record_build_environment.py --project CybShield --artifact dist/CybShield-Windows-x64.exe --notice-archive CybShield-Third-Party-Licenses.zip --pip-report pip-build-install.json --lock ci/windows-build-lock.txt --install-receipt pip-build-install-receipt.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -83,5 +105,7 @@ jobs:
             dist/CybShield-Windows-x64.exe
             dist/SHA256SUMS.txt
             dist/BUILD-ENVIRONMENT.json
+            dist/RUST-CORE-BUILD.txt
+            CybShield-Rust-Notices.zip
             CybShield-Third-Party-Licenses.zip
           if-no-files-found: error
