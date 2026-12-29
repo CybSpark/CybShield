@@ -29,12 +29,17 @@ jobs:
       - run: node tests/test_comparison_js.js
       - name: Synthetic performance benchmark
         if: matrix.python == '3.12'
-        run: CYBSHIELD_BENCH_RUST="$(rustc --version)" python ci/benchmark_pii.py pii-benchmark-linux.json
+        run: |
+          export CYBSHIELD_BENCH_RUST="$(rustc --version)"
+          python ci/benchmark_pii.py pii-benchmark-linux.json
+          python ci/benchmark_documents.py document-benchmark-linux.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: matrix.python == '3.12'
         with:
           name: pii-benchmark-linux
-          path: pii-benchmark-linux.json
+          path: |
+            pii-benchmark-linux.json
+            document-benchmark-linux.json
           if-no-files-found: error
   browser:
     runs-on: ubuntu-latest

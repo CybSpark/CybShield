@@ -137,7 +137,15 @@ try:
     assert report["docx_content"]["eligible"] and report["docx_content"]["matches"]==1
     assert any("paragraph:2" in f.get("detail_locations",[]) for f in report["findings"])
     assert WORD_MARKER not in json.dumps(report)
-    with urlopen(Request(base+"/api/docx/redact",data=word,headers={**word_headers,"X-CybShield-Review-Confirmed":"yes"}),timeout=60) as resp:
+    assert report["pii_backend"]["requested"]=="shadow"
+    fast_headers={**word_headers,"X-CybShield-PII-Mode":"rust-fast"}
+    with urlopen(Request(base+"/api/inspect",data=word,headers=fast_headers),timeout=30) as resp:
+        fast_report=json.load(resp)
+    assert fast_report["pii_backend"]["effective"]=="rust-fast" and fast_report["pii_backend"]["reference_calls"]==0
+    assert {k:v for k,v in fast_report.items() if k!="pii_backend"}=={k:v for k,v in report.items() if k!="pii_backend"}
+    # Even explicitly supplying the fast header to a copy route cannot bypass
+    # server-side reference matching and verified output reconstruction.
+    with urlopen(Request(base+"/api/docx/redact",data=word,headers={**fast_headers,"X-CybShield-Review-Confirmed":"yes"}),timeout=60) as resp:
         word_out=resp.read()
         assert resp.headers["X-CybShield-Removed-Matches"]=="1"
         assert resp.headers["X-CybShield-Cleaned-SHA256"]==hashlib.sha256(word_out).hexdigest()

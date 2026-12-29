@@ -57,6 +57,24 @@ def main():
             assert page.evaluate("getComputedStyle(document.documentElement).colorScheme")=="dark"
             page.get_by_role("button",name="System theme").click()
             assert page.evaluate("getComputedStyle(document.documentElement).colorScheme")=="light"
+            # Actual user opt-in: fast reports cannot authorize any copy
+            # or masked text preview until the same imported file is safely rechecked.
+            expect(page.locator("#fast-scan")).not_to_be_checked()
+            page.locator("#fast-scan").check()
+            word_sample=word_content_fixture()
+            page.locator("#files").set_input_files({"name":"fast-synthetic.docx","mimeType":"application/vnd.openxmlformats-officedocument.wordprocessingml.document","buffer":word_sample})
+            expect(page.locator("#verify-safe")).to_be_visible(timeout=30000)
+            expect(page.locator(".backend-label")).to_have_text(__import__("re").compile(r"Rust fast|Python fallback"))
+            expect(page.get_by_text("Fast preview: recheck safely before previewing text or creating copies.",exact=True)).to_be_visible()
+            assert page.get_by_role("button",name="Remove personal data in DOCX copy").count()==0
+            assert WORD_MARKER not in page.locator("#results").inner_text()
+            page.locator("#verify-safe").click()
+            expect(page.locator(".backend-label")).to_have_text("Python reference checked",timeout=30000)
+            expect(page.locator("#fast-scan")).not_to_be_checked()
+            expect(page.get_by_role("button",name="Remove personal data in DOCX copy")).to_be_visible()
+            expect(page.locator("#verify-safe")).not_to_be_visible()
+            page.reload()
+            expect(page.locator("#fast-scan")).not_to_be_checked()
             page.get_by_role("button",name="Try demo").click()
             expect(page.locator("#total")).to_have_text("4")
             expect(page.locator("#shown-count")).to_have_text("Shown 4 / 4")

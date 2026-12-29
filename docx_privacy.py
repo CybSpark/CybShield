@@ -51,10 +51,10 @@ def contextual(document):
                         flags[i]=code.replace("PII_CELL_","PII_WORD_COLUMN_")
     return flags
 
-def plan(document):
+def plan(document, *, scanner=None):
     flags=contextual(document); spans={}
     for i,value in enumerate(document.paragraphs):
-        found=[(0,len(value))] if i in flags else match_spans(value)
+        found=[(0,len(value))] if i in flags else match_spans(value,scanner=scanner)
         if found:spans[i]=found
     return spans,flags
 
@@ -228,8 +228,8 @@ def redact(paragraphs):
         cleaned.append("".join(pieces))
     return cleaned,count,changed
 
-def summary(document):
-    spans,flags=plan(document);locations=document.table_locations();count=sum(map(len,spans.values()))
+def summary(document, *, scanner=None):
+    spans,flags=plan(document,scanner=scanner);locations=document.table_locations();count=sum(map(len,spans.values()))
     choices=[{"paragraph":i+1,"location":locations.get(f"paragraph:{i+1}",f"paragraph:{i+1}"),"matches":len(s),"contextual":i in flags} for i,s in spans.items()] if len(spans)<=MAX_SELECTION else []
     return {"eligible":bool(count),"matches":count,"paragraphs":len(spans),"reason":"ready" if count else "no_candidates","choices":choices,"contextual_paragraphs":len(flags)}
 

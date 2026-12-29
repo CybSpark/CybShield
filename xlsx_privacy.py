@@ -307,7 +307,7 @@ def read_model(archive, known, parse_xml, max_xml):
     return Model(sheets,blocked,blockers)
 
 
-def detect(model):
+def detect(model, *, scanner=None):
     """Return coordinates and fixed rule categories; no values in results."""
     marked = []
     header_cells = []
@@ -342,7 +342,7 @@ def detect(model):
             row, col = coord
             if row > header_row and col in header and coord not in preserved_headers:
                 flags[coord] = header[col]
-            elif count_patterns(cell.value):
+            elif count_patterns(cell.value,scanner=scanner):
                 flags[coord] = "PII_CELL_PATTERN"
         for coord in flags:
             value = sheet.cells[coord].value

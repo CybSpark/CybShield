@@ -1,7 +1,7 @@
 """Conservative local pattern matching. No values are returned or logged."""
 from collections import Counter
 import re
-from pii_native import scan_native
+from pii_native import scan_native, backend_name
 
 MAX_TEXT_CHARS = 2_000_000
 MAX_TEXT_UNITS = 100_000
@@ -64,10 +64,63 @@ def _native_matches(text, *, include_spans=False):
     return native if native is not None and native==reference else reference
 
 
-def count_patterns(text):
+PII_BACKENDS = ("shadow", "python", "rust-fast")
+
+
+def validate_backend(mode):
+    if mode not in PII_BACKENDS:
+        raise ValueError("Invalid PII inspection backend")
+    return mode
+
+
+def backend_report(requested, effective="not-run", native_calls=0, reference_calls=0, reason=None):
+    """Fixed non-sensitive report metadata. Calls can revisit the same text."""
+    result={"requested":validate_backend(requested),"effective":effective,
+            "native_calls":native_calls,"reference_calls":reference_calls}
+    if reason is not None:
+        result["reason"]=reason
+    return result
+
+
+class PiiScanner:
+    """Explicit, document-scoped read-only inspection policy.
+
+    Never installed globally or used by cleanup. Fast mode purposefully does
+    not run the Python reference for a structurally valid native result.
+    """
+    def __init__(self, mode):
+        self.mode=validate_backend(mode)
+        self.available=mode=="rust-fast" and backend_name()=="rust-shadow-v2"
+        self.native_calls=0
+        self.reference_calls=0
+
+    def scan(self,text,*,include_spans=False):
+        if self.mode=="rust-fast" and self.available:
+            native=scan_native(text,include_spans=include_spans)
+            if native is not None:
+                self.native_calls+=1
+                return native
+        self.reference_calls+=1
+        if self.mode=="shadow":
+            return _native_matches(text,include_spans=include_spans)
+        return _reference_native(text,include_spans=include_spans)
+
+    def report(self):
+        if self.mode=="shadow":
+            effective="reference-checked" if self.reference_calls else "not-run"
+        elif self.native_calls:
+            effective="mixed" if self.reference_calls else "rust-fast"
+        elif self.reference_calls:
+            effective="python-fallback" if self.mode=="rust-fast" else "python-reference"
+        else:
+            effective="not-run"
+        return backend_report(self.mode,effective,self.native_calls,self.reference_calls)
+
+
+def count_patterns(text, *, scanner=None):
     """Fixed code/count only; matching data never leaves this function."""
     text=text.translate(NORMALIZATION)
-    native_counts,_=_native_matches(text)
+    native_counts,_=scanner.scan(text) if scanner is not None else _native_matches(text)
     by_code=dict(zip(NATIVE_CODES,native_counts))
     found=Counter()
     for code, pattern in PATTERNS.items():
@@ -76,7 +129,7 @@ def count_patterns(text):
     return +found
 
 
-def count_units(units, *, max_chars=MAX_TEXT_CHARS, max_units=MAX_TEXT_UNITS):
+def count_units(units, *, max_chars=MAX_TEXT_CHARS, max_units=MAX_TEXT_UNITS, scanner=None):
     """Return counts and explicit limit flag; independent units aren't concatenated."""
     counts=Counter()
     chars=0
@@ -85,14 +138,14 @@ def count_units(units, *, max_chars=MAX_TEXT_CHARS, max_units=MAX_TEXT_UNITS):
             return counts,chars,True
         chars+=len(text)
         if text:
-            counts.update(count_patterns(text))
+            counts.update(count_patterns(text,scanner=scanner))
     return counts,chars,False
 
 
-def match_spans(text):
+def match_spans(text, *, scanner=None):
     """Union of local candidate spans; normalization preserves code-point offsets."""
     normalized=text.translate(NORMALIZATION)
-    _,spans=_native_matches(normalized,include_spans=True)
+    _,spans=scanner.scan(normalized,include_spans=True) if scanner is not None else _native_matches(normalized,include_spans=True)
     merged=[]
     for start,end in sorted(spans):
         if merged and start<=merged[-1][1]:

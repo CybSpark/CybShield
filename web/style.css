@@ -634,3 +634,13 @@ main { max-width: 1680px; margin: 18px auto 28px; padding: 20px 24px; background
 .result-head p { line-height: 1.4; }
 .report-body .cleanup-actions { margin-top: 0; }
 @media (max-width: 680px) { .session-tools > summary { padding-inline: 12px; } .session-tools #shown-count { margin-left: 14px; } }
+
+/* Explicit opt-in; use native checkbox and the existing matte sidebar palette. */
+.fast-scan-options{display:grid;gap:6px;margin:12px 0;padding:10px 0;border-top:1px solid var(--border,#d4d7db);font-size:.82rem}
+.fast-scan-options label{display:flex;align-items:flex-start;gap:5px;font-weight:600;line-height:1.35}
+.fast-scan-options small{color:var(--muted,#62666c);line-height:1.4}
+.fast-scan-options input{flex-shrink:0;margin:2px 0 0}
+.fast-scan-options button{justify-self:start;max-width:100%;white-space:normal;text-align:left}
+.fast-scan-options button[hidden]{display:none}
+
+.backend-label{display:block;overflow-wrap:anywhere;line-height:1.35}

@@ -41,8 +41,22 @@ Object.assign(en,{xlsxRecovery:"Create simplified cleaned copy",xlsxRecoveryDeta
 Object.assign(ru,{xlsxRecovery:"Создать упрощённую очищенную копию",xlsxRecoveryDetail:"Копируются только обычные значения. Формулы вместе с кэшированными результатами, скрытые строки, столбцы и листы исключаются. Скрытые листы заменяются пустыми. Оформление, имена листов и метаданные не переносятся. Проверьте копию перед использованием.",xlsxRecoveryConfirm:"Создать упрощённую очищенную копию? Формулы вместе с результатами, скрытые данные и оформление будут исключены. Это отдельный файл, не полностью обезличенная и не расчётная книга.",xlsxOmittedFormula:"Исключено ячеек с формулами",xlsxOmittedHidden:"Исключено скрытых обычных ячеек",xlsxVisibleCandidates:"Удаляемых обычных ячеек с ПДн",xlsxBlockers:"Почему обычная очистка недоступна"});
 Object.assign(en,{documents:"Documents",sessionDocuments:"Current session",appearance:"Appearance",theme_light:"Light theme",theme_dark:"Dark theme",theme_system:"System theme",locationPanel:"Location in document",coordinatePrivacy:"Only reported coordinates are displayed here, not document contents.",piiMatches:"PII matches",noDocuments:"No inspected files",locationEmpty:"Add documents to see exact locations.",locationNoFinding:"No highlighted findings for this file.",locationOnlyPart:"Only the inspected part is known.",chooseLocation:"Reported location",coordinateDiagram:"Coordinate diagram · not worksheet contents",locate:"Locate",sessionTools:"Summary, filters and batch cleanup",xlsxNormalUnavailable:"Normal cleanup is unavailable; a simplified copy can be created."});
 Object.assign(ru,{documents:"Документы",sessionDocuments:"Текущая сессия",appearance:"Оформление",theme_light:"Светлая тема",theme_dark:"Тёмная тема",theme_system:"Системная тема",locationPanel:"Место в документе",coordinatePrivacy:"Здесь показаны только найденные координаты, а не содержимое файла.",piiMatches:"совпадений ПДн",noDocuments:"Нет проверенных файлов",locationEmpty:"Добавьте документы, чтобы увидеть места обнаружения.",locationNoFinding:"В этом файле нет отмеченных замечаний.",locationOnlyPart:"Известна только проверенная часть документа.",chooseLocation:"Место обнаружения",coordinateDiagram:"Схема координат · не содержимое листа",locate:"Координаты",sessionTools:"Сводка, фильтры и пакетная очистка",xlsxNormalUnavailable:"Обычная очистка недоступна; можно создать упрощённую копию."});
+Object.assign(en,{fastScan:"Fast Rust inspection (preview)",fastScanWarning:"Read-only Office inspection without Python cross-check. Recheck safely before cleanup. PDF retains reference checks.",verifySafe:"Recheck imported files safely",reasonFastUnverified:"Fast preview: recheck safely before previewing text or creating copies.",backendShadow:"Python reference checked",backendFast:"Rust fast · not reference checked",backendMixed:"Rust fast + Python fallback · not fully reference checked",backendFallback:"Python fallback",backendPython:"Python reference",backendPdf:"PDF · reference checked",backendNotRun:"Candidate scan not performed",backendCalls:"Candidate calls: Rust fast / Python"});
+Object.assign(ru,{fastScan:"Быстрая проверка Rust (предпросмотр)",fastScanWarning:"Только чтение Office без сверки с Python. Перед очисткой нужна безопасная перепроверка. PDF проверяется по эталону.",verifySafe:"Перепроверить файлы безопасно",reasonFastUnverified:"Быстрый режим: перед просмотром текста или созданием копии нужна безопасная перепроверка.",backendShadow:"Сверено с эталоном Python",backendFast:"Быстрый Rust · без сверки с эталоном",backendMixed:"Быстрый Rust + резервный Python · не всё сверено",backendFallback:"Резервный Python",backendPython:"Эталон Python",backendPdf:"PDF · проверка по эталону",backendNotRun:"Поиск ПДн не выполнен",backendCalls:"Вызовы поиска: быстрый Rust / Python"});
+function fastUnverified(r){return r?.pii_backend?.requested==="rust-fast"}
+function backendLabel(r){
+ const b=r.pii_backend;if(!b)return "";
+ const key=b.reason==="pdf-reference-only"&&b.effective!=="not-run"?"backendPdf":({"reference-checked":"backendShadow","rust-fast":"backendFast",mixed:"backendMixed","python-fallback":"backendFallback","python-reference":"backendPython","not-run":"backendNotRun"})[b.effective];
+ return key?t(key):"";
+}
+function validBackend(b,mode){
+ return b&&b.requested===mode&&["reference-checked","rust-fast","mixed","python-fallback","python-reference","not-run"].includes(b.effective)
+    &&[b.native_calls,b.reference_calls].every(n=>Number.isSafeInteger(n)&&n>=0)
+    &&(mode==="rust-fast"||!["rust-fast","mixed"].includes(b.effective))
+    &&(!["rust-fast","mixed"].includes(b.effective)||b.native_calls>0);
+}
 const XLSX_BLOCKERS={formula:["Formula cells","Ячейки с формулами"],hidden_sheet:["Hidden sheets","Скрытые листы"],hidden_row:["Hidden rows","Скрытые строки"],hidden_column:["Hidden columns","Скрытые столбцы"],complex_formula:["Shared, array or complex formula","Общая, массивная или сложная формула"],ambiguous_header:["Conflicting header rows","Неоднозначные шапки таблиц"],cell_extension:["Unsupported cell extension","Неподдерживаемая структура ячеек"],protected:["Protected workbook or sheet","Защищённая книга или лист"],unknown_visibility:["Uncertain row visibility","Неопределённая видимость строк"],external:["External workbook relationship","Внешняя связь книги"],unsafe_package:["Signature, macro, external, embedded/cache or custom content","Подпись, макросы, внешние данные, вложения, кэш или нестандартное содержимое"],unsupported_package:["Unsupported workbook structure","Неподдерживаемая структура книги"],analysis_limit:["Cell or text analysis limits exceeded","Превышен лимит анализа ячеек или текста"],incomplete:["Inspection incomplete","Проверка неполная"]};
-function xlsxRecoveryEligible(r){const c=r.xlsx_content?.recovery;return !demo&&reportFiles.has(r)&&r.format==="Excel"&&r.status!=="incomplete"&&/\.xlsx$/i.test(r.name)&&c?.eligible===true&&[c.cells,c.omitted_formula,c.omitted_hidden].every(Number.isSafeInteger)&&c.cells>=0&&c.omitted_formula>=0&&c.omitted_hidden>=0&&(c.cells+c.omitted_hidden)>0}
+function xlsxRecoveryEligible(r){const c=r.xlsx_content?.recovery;return !demo&&!fastUnverified(r)&&reportFiles.has(r)&&r.format==="Excel"&&r.status!=="incomplete"&&/\.xlsx$/i.test(r.name)&&c?.eligible===true&&[c.cells,c.omitted_formula,c.omitted_hidden].every(Number.isSafeInteger)&&c.cells>=0&&c.omitted_formula>=0&&c.omitted_hidden>=0&&(c.cells+c.omitted_hidden)>0}
 const VERSION="1.0.0-rc.5", MAX_FILE_BYTES=32*1024*1024, MAX_COMPARISON=64*1024, MAX_MANIFEST=4*1024*1024;
 const MAX_SESSION_REPORT_BYTES=16*1024*1024, MAX_REPORT_BYTES=8*1024*1024, MAX_SESSION_FINDINGS=20000, FINDINGS_PAGE=50;
 const groupKeys={identity:"groupIdentity",description:"groupDescription",organization:"groupOrganization",printing:"groupPrinting"};
@@ -100,10 +114,11 @@ function el(tag,text,cls){const node=document.createElement(tag);if(text!==undef
 function progress(key,detail=""){progressKey=key;progressDetail=detail;$("progress").textContent=t(key)+(detail?" · "+detail:"")}
 function translate(){document.documentElement.lang=lang;document.querySelectorAll("[data-key]").forEach(n=>n.textContent=t(n.dataset.key));$("lang").textContent=lang==="en"?"RU":"EN";progress(progressKey,progressDetail);applyTheme(themeMode);render()}
 function selectedGroups(){return Array.from(document.querySelectorAll(".clean-group:checked")).map(n=>n.value)}
-function redactEligible(r){return !demo&&reportFiles.has(r)&&r.format==="PDF"&&r.status!=="incomplete"&&!r.findings.some(f=>["PDF_SIGNATURE","PDF_ENCRYPTED","PDF_FORM","PDF_XFA","PDF_JAVASCRIPT","PDF_AUTO_ACTION","PDF_EXTERNAL_ACTION","PDF_ACTIVE_MEDIA","PDF_LAYERS","PDF_PREVIOUS_REVISION"].includes(f.code))}
-function xlsxEligible(r){return !demo&&reportFiles.has(r)&&r.format==="Excel"&&r.status!=="incomplete"&&/\.xlsx$/i.test(r.name)&&r.xlsx_content?.eligible===true&&Number.isSafeInteger(r.xlsx_content.cells)&&r.xlsx_content.cells>0}
-function docxEligible(r){return !demo&&reportFiles.has(r)&&r.format==="Word"&&r.status!=="incomplete"&&/\.docx$/i.test(r.name)&&r.docx_content?.eligible===true&&Number.isSafeInteger(r.docx_content.matches)&&r.docx_content.matches>0}
+function redactEligible(r){return !demo&&!fastUnverified(r)&&reportFiles.has(r)&&r.format==="PDF"&&r.status!=="incomplete"&&!r.findings.some(f=>["PDF_SIGNATURE","PDF_ENCRYPTED","PDF_FORM","PDF_XFA","PDF_JAVASCRIPT","PDF_AUTO_ACTION","PDF_EXTERNAL_ACTION","PDF_ACTIVE_MEDIA","PDF_LAYERS","PDF_PREVIOUS_REVISION"].includes(f.code))}
+function xlsxEligible(r){return !demo&&!fastUnverified(r)&&reportFiles.has(r)&&r.format==="Excel"&&r.status!=="incomplete"&&/\.xlsx$/i.test(r.name)&&r.xlsx_content?.eligible===true&&Number.isSafeInteger(r.xlsx_content.cells)&&r.xlsx_content.cells>0}
+function docxEligible(r){return !demo&&!fastUnverified(r)&&reportFiles.has(r)&&r.format==="Word"&&r.status!=="incomplete"&&/\.docx$/i.test(r.name)&&r.docx_content?.eligible===true&&Number.isSafeInteger(r.docx_content.matches)&&r.docx_content.matches>0}
 function cleanupReason(r){
+ if(fastUnverified(r))return "reasonFastUnverified";
  if(r.status==="incomplete")return "reasonIncomplete";
  if(r.format==="PDF")return "reasonPDF";
  if(r.findings.some(f=>["SIGNATURE","VBA"].includes(f.code)))return "reasonSigned";
@@ -352,6 +367,8 @@ function render(){
  renderBatchDetails();
  for(const id of ["export","csv","clear"]){$(id).disabled=busy||!reports.length}
  for(const id of ["choose","demo","files"]){$(id).disabled=busy}
+ $("fast-scan").disabled=busy||token==="DEMO";
+ const verify=$("verify-safe");verify.hidden=demo||!reports.some(fastUnverified);verify.disabled=busy||!reportFiles.size;
  $("drop").setAttribute("aria-disabled",String($("choose").disabled));
  const box=$("results");box.replaceChildren();reportNodes=new Map();findingNodes=new Map();
  if(!shown.includes(currentReport)){currentReport=shown[0]||null;currentFinding=firstFinding(currentReport);currentAddress=locationDetails(currentFinding)[0]||""}
@@ -361,12 +378,14 @@ function render(){
    const report=el("article",undefined,"report"), head=el("div",undefined,"report-head"), details=el("div");
    report.tabIndex=-1;reportNodes.set(r,report);
    details.append(el("h3",r.name),el("small",r.format+" · "+r.findings.length+" "+t("findings")+" · "+r.parts_inspected+" "+t(r.format==="PDF"?"pdfParts":"parts")));
+   if(backendLabel(r))details.append(el("small",backendLabel(r)+(fastUnverified(r)?" · "+t("backendCalls")+": "+r.pii_backend.native_calls+" / "+r.pii_backend.reference_calls:""),"backend-label"));
    const risk=bucket(r);head.append(details,el("span",risk==="high"?t("highFile"):t(r.status),"chip "+risk));report.append(head);
    const body=el("div",undefined,"report-body");
    if(r.limitations?.length){for(const message of r.limitations)body.append(el("p",t("limitResult")+" · "+reasonText(message),"limits"))}
+   if(fastUnverified(r))body.append(el("p",t("reasonFastUnverified"),"limits"));
    if(!r.findings.length&&r.status==="no_findings")body.append(el("p",t("noFlag"),"limits"));
    renderFindings(body,r);
-   if(!demo){
+   if(!demo&&!fastUnverified(r)){
      const section=el("div",undefined,"cleanup-actions");
      if(r.format==="PDF"){
        section.append(el("small",t("pdfReadOnly")));
@@ -439,8 +458,9 @@ function boundedLength(response,max){
  if(!raw||!/^\d+$/.test(raw)||!Number.isSafeInteger(n)||n<1||n>max)throw Error("reasonSession");
  return n
 }
-async function run(files){
+async function run(files,forcedMode=null){
  if(busy)return;if(files.length<1||files.length>50){progress("invalid");return}
+ const mode=forcedMode||($("fast-scan").checked?"rust-fast":"shadow");
  busy=true;reports=[];reportFiles.clear();cleanupResults.clear();xlsxResults.clear();findingPages.clear();$("risk-filter").value="all";batchResult=null;demo=false;render();
  let retainedBytes=0,retainedFindings=0;
  try{
@@ -449,14 +469,14 @@ async function run(files){
    if(file.size===0||file.size>MAX_FILE_BYTES){reports.push(incomplete(file.name,"tooBig"));render();continue}
    if(retainedBytes>=MAX_SESSION_REPORT_BYTES||retainedFindings>=MAX_SESSION_FINDINGS){reports.push(incomplete(file.name,"reasonSession"));render();continue}
    try{
-    const response=await fetch("/api/inspect",{method:"POST",headers:{"X-CybShield-Token":token,"X-File-Name":encodeURIComponent(file.name),"Content-Type":"application/octet-stream"},body:file});
+    const response=await fetch("/api/inspect",{method:"POST",headers:{"X-CybShield-Token":token,"X-File-Name":encodeURIComponent(file.name),"X-CybShield-PII-Mode":mode,"Content-Type":"application/octet-stream"},body:file});
     if(!response.ok)throw Error(t("failed"));
     let length;try{length=boundedLength(response,Math.min(MAX_REPORT_BYTES,MAX_SESSION_REPORT_BYTES-retainedBytes))}
     catch(error){await response.body?.cancel();throw error}
     const buffer=await response.arrayBuffer();
     if(buffer.byteLength!==length)throw Error(t("failed"));
     const result=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(buffer));
-    if(!Array.isArray(result.findings)||result.findings.length>5000||!Array.isArray(result.limitations)
+    if(!validBackend(result.pii_backend,mode)||!Array.isArray(result.findings)||result.findings.length>5000||!Array.isArray(result.limitations)
        ||!["review","no_findings","incomplete"].includes(result.status)||typeof result.name!=="string"
        ||result.findings.some(f=>!Number.isSafeInteger(f.count)||f.count<1||typeof f.code!=="string"))throw Error(t("failed"));
     if(retainedFindings+result.findings.length>MAX_SESSION_FINDINGS)throw Error("reasonSession");
@@ -809,6 +829,9 @@ $("drop").addEventListener("dragover",e=>{e.preventDefault();if(!busy)$("drop").
 $("drop").addEventListener("dragleave",()=>$("drop").classList.remove("drag"));
 $("drop").addEventListener("drop",e=>{e.preventDefault();$("drop").classList.remove("drag");run(e.dataTransfer.files)});
 $("files").addEventListener("change",e=>{run(Array.from(e.target.files));e.target.value=""});
+$("fast-scan").checked=token!=="DEMO"&&document.querySelector('meta[name="cybshield-pii-default"]')?.content==="rust-fast";
+$("verify-safe").addEventListener("click",()=>{if(!busy&&reportFiles.size){const files=Array.from(reportFiles.values());$("fast-scan").checked=false;run(files,"shadow")}});
+
 $("demo").addEventListener("click",()=>{if(!busy){reportFiles.clear();cleanupResults.clear();xlsxResults.clear();findingPages.clear();$("risk-filter").value="all";batchResult=null;reports=synthetic();demo=true;progress("demoLabel");render()}});
 $("clear").addEventListener("click",()=>{reports=[];reportFiles.clear();cleanupResults.clear();xlsxResults.clear();findingPages.clear();$("risk-filter").value="all";batchResult=null;demo=false;progress("waiting");render()});
 if(typeof openRedact==="function"){
@@ -839,13 +862,13 @@ $("export").addEventListener("click",()=>download(demo?"cybshield-DEMO.json":"cy
  reports,comparisons:exportedComparisons(),content_copies:reports.flatMap((r,index)=>{const copy=xlsxResults.get(r);return copy&&!copy.error?[{index:index+1,...copy}]:[]}),batch:batchResult
 },null,2),"application/json"));
 $("csv").addEventListener("click",()=>{
- const rows=[["demo","file","status","code","severity","location","count","description","limitations","scope","before_occurrences","after_occurrences","copy","field_count","exact_locations","exact_location_total"]];
+ const rows=[["demo","file","status","code","severity","location","count","description","limitations","scope","before_occurrences","after_occurrences","copy","field_count","exact_locations","exact_location_total","pii_backend"]];
  for(const r of reports){
-   for(const f of r.findings.length?r.findings:[{}])rows.push([demo,r.name,r.status,f.code,f.severity,f.location,f.count,lang==="ru"?f.title_ru:f.title,r.limitations.map(reasonText).join("; "),"original","","","","",(f.detail_locations||[]).join("; "),f.detail_locations_total||""]);
+   for(const f of r.findings.length?r.findings:[{}])rows.push([demo,r.name,r.status,f.code,f.severity,f.location,f.count,lang==="ru"?f.title_ru:f.title,r.limitations.map(reasonText).join("; "),"original","","","","",(f.detail_locations||[]).join("; "),f.detail_locations_total||"",r.pii_backend?.effective||"unknown"]);
    const c=cleanupResults.get(r);
    if(c&&!c.error){
-     for(const rule of c.rules)rows.push([demo,r.name,c.copy_status,rule.code,rule.severity,"","",lang==="ru"?rule.title_ru:rule.title,"","comparison",rule.before,rule.after,c.copy,"","",""]);
-     for(const field of c.removed_fields)rows.push([demo,r.name,c.copy_status,field.field,"",field.part,"","Removed standard property (value omitted)","","removed_property","","",c.copy,field.count,"",""]);
+     for(const rule of c.rules)rows.push([demo,r.name,c.copy_status,rule.code,rule.severity,"","",lang==="ru"?rule.title_ru:rule.title,"","comparison",rule.before,rule.after,c.copy,"","","","reference-checked"]);
+     for(const field of c.removed_fields)rows.push([demo,r.name,c.copy_status,field.field,"",field.part,"","Removed standard property (value omitted)","","removed_property","","",c.copy,field.count,"","","reference-checked"]);
    }
  }
  download(demo?"cybshield-DEMO.csv":"cybshield-report.csv","\ufeff"+rows.map(row=>row.map(csvCell).join(",")).join("\r\n"),"text/csv")

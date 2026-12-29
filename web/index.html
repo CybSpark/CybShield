@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="cybshield-token" content="__TOKEN__">
+  <meta name="cybshield-pii-default" content="__PII_DEFAULT__">
   <title>CybShield · Document inspection</title>
   <link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script>
 </head>
@@ -42,6 +43,11 @@
       <div class="input-footer">
         <span id="progress" role="status" aria-live="polite" data-key="waiting">Ready for inspection</span>
         <button id="demo" class="secondary" data-key="demo">Try demo</button>
+      </div>
+      <div class="fast-scan-options">
+        <label><input id="fast-scan" type="checkbox" aria-describedby="fast-scan-warning"> <span data-key="fastScan">Fast Rust inspection (preview)</span></label>
+        <small id="fast-scan-warning" data-key="fastScanWarning">Read-only Office inspection without Python cross-check. Recheck safely before cleanup. PDF retains reference checks.</small>
+        <button id="verify-safe" type="button" class="secondary" hidden data-key="verifySafe">Recheck imported files safely</button>
       </div>
       <div class="document-list-title" data-key="sessionDocuments">Current session</div>
       <nav id="document-list" aria-label="Inspected documents"></nav>

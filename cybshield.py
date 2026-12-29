@@ -29,7 +29,7 @@ from xml.parsers.expat import ExpatError
 import zipfile
 from multiprocessing import freeze_support
 from pdf_inspector import inspect_pdf
-from pii_patterns import count_units, count_patterns, MAX_TEXT_CHARS, MAX_TEXT_UNITS
+from pii_patterns import count_units, count_patterns, MAX_TEXT_CHARS, MAX_TEXT_UNITS, PiiScanner, PII_BACKENDS, validate_backend, backend_report
 from pii_native import backend_name
 import xlsx_privacy
 import docx_privacy
@@ -410,14 +410,15 @@ def text_units(root, name, *, locations=False):
                 yield node.text
 
 
-def inspect_bytes(data, name):
+def inspect_bytes(data, name, *, pii_backend="shadow"):
     """Report only rule names, counts and package locations, never document values."""
+    mode=validate_backend(pii_backend)
     name = file_name(name)
     ext = Path(name).suffix.lower()
     family, main = FORMATS.get(ext, ("Unknown", ""))
     result = {"name": name, "format": family, "sha256": hashlib.sha256(data).hexdigest(),
               "bytes": len(data), "version": VERSION, "status": "incomplete",
-              "findings": [], "limitations": [], "parts_inspected": 0}
+              "findings": [], "limitations": [], "parts_inspected": 0, "pii_backend":backend_report(mode)}
     if ext == ".xlsx":
         result["xlsx_content"] = {"eligible":False,"cells":0,"categories":{},"sheets":0,"reason":"unavailable","blockers":["unsupported_package"],"recovery":None}
     if ext == ".docx":
@@ -429,6 +430,7 @@ def inspect_bytes(data, name):
     limits = set()
     text_chars = 0
     text_limit = False
+    scanner=None
 
     def add(rule, location, count=1):
         if count:
@@ -455,6 +457,8 @@ def inspect_bytes(data, name):
                 item["detail_locations_total"]=detail_totals[key]
             result["findings"].append(item)
         result["limitations"] = sorted(limits)
+        if scanner is not None:
+            result["pii_backend"]=scanner.report()
         if limits:
             result["status"] = "incomplete"
         elif any(f["severity"] in {"high", "review"} for f in result["findings"]):
@@ -473,12 +477,16 @@ def inspect_bytes(data, name):
         if not data.startswith(b"%PDF-"):
             limits.add("Invalid PDF header.")
             return finish()
+        # PDF has its own disposable parser; it intentionally retains the
+        # guarded reference path in this preview, irrespective of requested mode.
         pdf_findings, pdf_limits, parts = inspect_pdf(data)
+        result["pii_backend"]=backend_report(mode,"reference-checked" if parts else "not-run",reason="pdf-reference-only")
         for code, loc, count in pdf_findings:
             add(code, loc, count)
         limits.update(pdf_limits)
         result["parts_inspected"] = parts
         return finish()
+    scanner=PiiScanner(mode)
     try:
         with checked_archive(data) as archive:
             parts = [i for i in archive.infolist() if not i.is_dir()]
@@ -526,11 +534,11 @@ def inspect_bytes(data, name):
                                 capped=True
                                 break
                             scanned+=len(value)
-                            for code,count in count_patterns(value).items():
+                            for code,count in count_patterns(value,scanner=scanner).items():
                                 candidates[code]+=count
                                 add_detail(code,loc,detail)
                     else:
-                        candidates, scanned, capped = count_units(text_units(root,n), max_chars=MAX_TEXT_CHARS-text_chars)
+                        candidates, scanned, capped = count_units(text_units(root,n), max_chars=MAX_TEXT_CHARS-text_chars,scanner=scanner)
                     text_chars+=scanned
                     for code, count in candidates.items():
                         add(code, loc, count)
@@ -607,7 +615,7 @@ def inspect_bytes(data, name):
             if ext == ".docx":
                 try:
                     document=docx_privacy.read(archive,known,xml,MAX_XML)
-                    summary=docx_privacy.summary(document)
+                    summary=docx_privacy.summary(document,scanner=scanner)
                     table_locations=document.table_locations()
                     for (code,loc),details in detail_locations.items():
                         if code.startswith("PII_") and loc.lower()=="word/document.xml":
@@ -624,7 +632,7 @@ def inspect_bytes(data, name):
             if ext == ".xlsx":
                 try:
                     model=xlsx_privacy.read_model(archive,known,xml,MAX_XML)
-                    flags=xlsx_privacy.detect(model)
+                    flags=xlsx_privacy.detect(model,scanner=scanner)
                     summary=xlsx_privacy.summarize(model,flags)
                     if limits or any(code in {"SIGNATURE","VBA","EXTERNAL_WORKBOOK","EMBEDDED","PIVOT_CACHE","CUSTOM_XML"} for code,_ in findings):
                         summary["eligible"]=False
@@ -989,12 +997,12 @@ def preview_docx_paragraph(data,name,paragraph):
         raise ScanError("Word preview unavailable for this document.") from exc
 
 
-def incomplete_document(data, name, reason):
+def incomplete_document(data, name, reason, *, pii_backend="shadow"):
     basename = file_name(name)
     return {"name":basename, "format":FORMATS.get(Path(basename).suffix.lower(), ("Unknown", ""))[0],
             "bytes":len(data), "sha256":hashlib.sha256(data).hexdigest(),
             "version":VERSION, "status":"incomplete", "findings":[],
-            "limitations":[reason], "parts_inspected":0}
+            "limitations":[reason], "parts_inspected":0, "pii_backend":backend_report(pii_backend)}
 
 
 def _office_worker(data, name, mode, groups, pipe):
@@ -1004,7 +1012,7 @@ def _office_worker(data, name, mode, groups, pipe):
             return
         with open(os.devnull,"w") as sink, contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
             if mode == "inspect":
-                report = inspect_bytes(data, name)
+                report = inspect_bytes(data, name,pii_backend=validate_backend(groups))
                 send_result(pipe, {"report":report})
             elif mode=="docx-preview":
                 try:
@@ -1039,20 +1047,24 @@ def _office_worker(data, name, mode, groups, pipe):
         pipe.close()
 
 
-def inspect_document(data, name):
+def inspect_document(data, name, *, pii_backend="shadow"):
     """Public document boundary; Office parsing runs in a bounded worker."""
+    mode=validate_backend(pii_backend)
     ext = Path(file_name(name)).suffix.lower()
     if ext not in FORMATS or ext == ".pdf" or len(data) > MAX_FILE:
-        return inspect_bytes(data, name)
+        return inspect_bytes(data, name,pii_backend=mode)
     try:
-        meta, payload = call_worker(_office_worker, (data,name,"inspect",None), OFFICE_INSPECT_TIMEOUT)
+        meta, payload = call_worker(_office_worker, (data,name,"inspect",mode), OFFICE_INSPECT_TIMEOUT)
         if payload or not isinstance(meta,dict):
             raise WorkerError("Invalid Office worker result.")
         if meta.get("error"):
-            return incomplete_document(data,name,meta["error"])
-        return meta["report"]
-    except (WorkerError, KeyError):
-        return incomplete_document(data,name,"Office inspection worker could not complete within limits.")
+            return incomplete_document(data,name,meta["error"],pii_backend=mode)
+        report=meta["report"]
+        if report["pii_backend"]["requested"]!=mode:
+            raise WorkerError("Inspection backend mismatch.")
+        return report
+    except (WorkerError, KeyError, TypeError):
+        return incomplete_document(data,name,"Office inspection worker could not complete within limits.",pii_backend=mode)
 
 
 def clean_document(data, name, groups=None, *, include_comparison=False):
@@ -1139,30 +1151,31 @@ def preview_docx_document(data,name,paragraph):
         raise ScanError("Word preview worker could not complete.") from exc
 
 
-def inspect_path(path):
+def inspect_path(path, *, pii_backend="shadow"):
+    mode=validate_backend(pii_backend)
     p = Path(path)
     try:
         with p.open("rb") as f:
             data = f.read(MAX_FILE + 1)
         if len(data) > MAX_FILE:
             return {"name": p.name, "format": "Unknown", "bytes": p.stat().st_size, "sha256": None, "version": VERSION,
-                    "status": "incomplete", "findings": [], "limitations": ["File exceeds the compressed size limit."], "parts_inspected": 0}
-        return inspect_document(data, p.name)
+                    "status": "incomplete", "findings": [], "limitations": ["File exceeds the compressed size limit."], "parts_inspected": 0, "pii_backend":backend_report(mode)}
+        return inspect_document(data, p.name,pii_backend=mode)
     except OSError:
         return {"name": p.name, "format": "Unknown", "bytes": None, "sha256": None, "version": VERSION,
-                "status": "incomplete", "findings": [], "limitations": ["Cannot read file."], "parts_inspected": 0}
+                "status": "incomplete", "findings": [], "limitations": ["Cannot read file."], "parts_inspected": 0, "pii_backend":backend_report(mode)}
 
 
 def make_csv(reports):
     out = io.StringIO(newline="")
     writer = csv.writer(out)
-    writer.writerow(["file", "status", "code", "severity", "location", "count", "description", "limitations", "exact_locations", "exact_location_total"])
+    writer.writerow(["file", "status", "code", "severity", "location", "count", "description", "limitations", "exact_locations", "exact_location_total", "pii_backend"])
     def safe(v):
         return "'" + v if isinstance(v, str) and (v.startswith(("\t", "\r", "\n")) or v.lstrip().startswith(("=", "+", "-", "@"))) else v
     for report in reports:
         for f in report["findings"] or [{}]:
             writer.writerow([safe(v) for v in [report["name"], report["status"], f.get("code"), f.get("severity"),
-                f.get("location"), f.get("count"), f.get("title"), "; ".join(report["limitations"]), "; ".join(f.get("detail_locations",[])), f.get("detail_locations_total")]])
+                f.get("location"), f.get("count"), f.get("title"), "; ".join(report["limitations"]), "; ".join(f.get("detail_locations",[])), f.get("detail_locations_total"), report.get("pii_backend",{}).get("effective","unknown")]])
     return out.getvalue()
 
 
@@ -1231,7 +1244,7 @@ class App(BaseHTTPRequestHandler):
             return self.json(403, {"error": "Use localhost."})
         path = urlsplit(self.path).path
         if path == "/":
-            return self.output(200, (WEB/"index.html").read_text(encoding="utf-8").replace("__TOKEN__", TOKEN), "text/html; charset=utf-8")
+            return self.output(200, (WEB/"index.html").read_text(encoding="utf-8").replace("__TOKEN__", TOKEN).replace("__PII_DEFAULT__",getattr(self.server,"pii_backend","shadow")), "text/html; charset=utf-8")
         if path in {"/style.css", "/app.js"}:
             return self.output(200, (WEB/path[1:]).read_bytes(), "text/css" if path.endswith(".css") else "application/javascript")
         return self.json(404, {"error": "Not found."})
@@ -1268,7 +1281,12 @@ class App(BaseHTTPRequestHandler):
                 return self.json(400, {"error": "Incomplete data."})
             name = unquote(self.headers.get("X-File-Name", "document"))
             if route == "/api/inspect":
-                return self.json(200, inspect_document(data, name))
+                # Only this authenticated local, read-only endpoint accepts an
+                # explicit scanner mode. Every copy/preview route ignores it.
+                mode=self.headers.get("X-CybShield-PII-Mode",getattr(self.server,"pii_backend","shadow"))
+                if mode not in {"shadow","rust-fast"}:
+                    return self.json(400,{"error":"Invalid inspection backend."})
+                return self.json(200, inspect_document(data, name,pii_backend=mode))
             if not hmac.compare_digest(self.headers.get("X-CybShield-SHA256", ""), hashlib.sha256(data).hexdigest()):
                 return self.json(409, {"error": "Source file changed; inspect it again."})
             if route=="/api/docx/preview":
@@ -1372,9 +1390,10 @@ class App(BaseHTTPRequestHandler):
         pass
 
 
-def serve(port, *, open_browser=False):
+def serve(port, *, open_browser=False, pii_backend="shadow"):
     server = ThreadingHTTPServer(("127.0.0.1", port), App)
     server.slots = threading.BoundedSemaphore(2)
+    server.pii_backend=validate_backend(pii_backend)
     print(f"CybShield: http://127.0.0.1:{server.server_port}", flush=True)
     if open_browser:
         import webbrowser
@@ -1393,9 +1412,11 @@ def main(argv=None, *, open_browser=False):
     sub.add_parser("pii-backend", help="Show the local PII candidate backend (no input)")
     web = sub.add_parser("serve", help="Start a local browser-based inspector")
     web.add_argument("--port", type=int, default=8791)
+    web.add_argument("--pii-backend",choices=("shadow","rust-fast"),default="shadow",help="Opt-in fast read-only inspection; PDF and cleanup retain reference checks")
     scan = sub.add_parser("scan", help="Inspect files or immediate contents of folders")
     scan.add_argument("paths", nargs="+")
     scan.add_argument("--format", choices=["json", "csv"], default="json")
+    scan.add_argument("--pii-backend",choices=PII_BACKENDS,default="shadow",help="Choose read-only candidate backend; rust-fast skips Python cross-check for accepted Office results")
     scan.add_argument("--out", help="Optional NEW report file (never overwrites)")
     args = parser.parse_args(argv)
     if not args.action:
@@ -1405,7 +1426,7 @@ def main(argv=None, *, open_browser=False):
         print(backend_name())
         return 0
     if args.action == "serve":
-        serve(args.port, open_browser=open_browser)
+        serve(args.port, open_browser=open_browser,pii_backend=args.pii_backend)
         return 0
     paths = []
     for value in args.paths:
@@ -1416,7 +1437,7 @@ def main(argv=None, *, open_browser=False):
             paths.append(p)
     if not paths or len(paths) > 250:
         parser.error("Provide 1–250 files.")
-    reports = [inspect_path(p) for p in paths]
+    reports = [inspect_path(p,pii_backend=args.pii_backend) for p in paths]
     output = json.dumps(reports, ensure_ascii=False, indent=2) if args.format == "json" else make_csv(reports)
     if args.out:
         try:

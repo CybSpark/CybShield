@@ -2,8 +2,9 @@
 
 No dynamic path supplied by documents, environment variables, PATH, or cwd.
 Only a library built in the source tree or bundled with this executable is used.
-The caller still compares every candidate count/span against Python in this
-preview; unavailable or invalid native results are never used.
+The default and every cleanup compare against Python. Explicit read-only
+fast inspection accepts validated native results and falls back to Python
+when unavailable or invalid; it does not compare on every call.
 """
 import ctypes
 from pathlib import Path

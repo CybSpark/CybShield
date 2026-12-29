@@ -80,6 +80,29 @@ def corpus():
     # Pathological-looking OCR text, long near misses, and multilingual boundaries.
     fixed.extend(["a"*64+"@x."+"b"*64,"a"*4096+"@x.test","полис"+" "*4096+"не ОМС",
                   "ИНН"+" "*3000+"1234567890","😀"*4096+"ИНН 0000000000"])
+    # Exhaustive decimal and whitespace characters of the runtime Unicode
+    # table; mixed scripts, digit adjacency and exact Unicode word boundaries.
+    for cp in range(0x110000):
+        if 0xD800<=cp<0xE000: continue
+        c=chr(cp)
+        if c.isdecimal():
+            fixed.extend(["ИНН "+c*10, c+"123-456-789 01",
+                          "DOB 1"+c+".2.20"+c*2, "ИНН 0000000000"+c])
+        elif c.isspace():
+            fixed.extend(["полис"+c+"ОМС 0000 0000 0000 0000","ИНН"+c+"0000000000"])
+    rng=random.Random(31003)
+    for _ in range(3200):
+        cp=rng.randrange(0x110000)
+        if 0xD800<=cp<0xE000: cp=0x1F600
+        c=chr(cp)
+        fixed.append(c+rng.choice(identifiers)+c)
+    # Seeded structured near misses: vary lengths and punctuation rather than
+    # merely altering a fixed known-good pattern.
+    for _ in range(2200):
+        sep=rng.choice([" ","-","№",":","\t","\n","\u2003",""])
+        digit=rng.choice(["0","١","９","𝟡","²"])
+        label=rng.choice(["ИНН","inn","ſNİLS","СНИЛС","паспорт","passport","ОМС","DOB","ФИО"])
+        fixed.append(label+sep*rng.randrange(0,16)+digit*rng.randrange(0,22)+rng.choice(["",":","😀","0","²"]))
     return fixed
 
 
