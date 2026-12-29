@@ -142,6 +142,7 @@ try:
     with urlopen(Request(base+"/api/inspect",data=word,headers=fast_headers),timeout=30) as resp:
         fast_report=json.load(resp)
     assert fast_report["pii_backend"]["effective"]=="rust-fast" and fast_report["pii_backend"]["reference_calls"]==0
+    assert fast_report["pii_backend"]["reused_calls"]>0
     assert {k:v for k,v in fast_report.items() if k!="pii_backend"}=={k:v for k,v in report.items() if k!="pii_backend"}
     # Even explicitly supplying the fast header to a copy route cannot bypass
     # server-side reference matching and verified output reconstruction.

@@ -65,6 +65,7 @@ def main():
             page.locator("#files").set_input_files({"name":"fast-synthetic.docx","mimeType":"application/vnd.openxmlformats-officedocument.wordprocessingml.document","buffer":word_sample})
             expect(page.locator("#verify-safe")).to_be_visible(timeout=30000)
             expect(page.locator(".backend-label")).to_have_text(__import__("re").compile(r"Rust fast|Python fallback"))
+            expect(page.locator(".backend-label")).to_contain_text("reused")
             expect(page.get_by_text("Fast preview: recheck safely before previewing text or creating copies.",exact=True)).to_be_visible()
             assert page.get_by_role("button",name="Remove personal data in DOCX copy").count()==0
             assert WORD_MARKER not in page.locator("#results").inner_text()

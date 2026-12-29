@@ -32,6 +32,8 @@ ADDRESS = re.compile(r"([A-Z]{1,3})([1-9][0-9]{0,6})\Z")
 NUMERIC = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]{1,4})?\Z")
 ISO_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}(?:T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})?)?\Z")
 ESC = re.compile(r"_x([0-9a-fA-F]{4})_", re.I)
+# Exactly the same forbidden codepoints as the original per-character test.
+FORBIDDEN_CELL_TEXT = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
 ERRORS = {"#NULL!", "#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A", "#GETTING_DATA"}
 
 # Context is derived from the exact header only. Numeric INN/passport series,
@@ -82,7 +84,7 @@ def header_key(text):
 def decode_text(value):
     # The escape is consumed once; an escaped underscore does not cascade.
     result = ESC.sub(lambda m: chr(int(m.group(1), 16)), value)
-    if any((ord(c) < 32 and c not in "\t\n\r") or 0xD800 <= ord(c) <= 0xDFFF or ord(c) in {0xFFFE, 0xFFFF} for c in result):
+    if FORBIDDEN_CELL_TEXT.search(result):
         raise XLSXContentError("Unsupported spreadsheet text encoding.")
     return result
 
@@ -242,6 +244,7 @@ def read_model(archive, known, parse_xml, max_xml):
         for row in content:
             if row.tag != q(S, "row"):
                 raise XLSXContentError("Unsupported worksheet row structure.")
+            row_hidden=hidden(row)
             for item in row:
                 if item.tag != q(S, "c"):
                     raise XLSXContentError("Unsupported worksheet cell structure.")
@@ -298,7 +301,7 @@ def read_model(archive, known, parse_xml, max_xml):
                     raise XLSXContentError("Unsupported spreadsheet cell type.")
                 if value not in {None, ""}:
                     cells[(rownum, col)] = Cell(kind, add_chars(value))
-                    if hidden_sheet or hidden(row) or col in hidden_columns:hidden_cells.add((rownum,col))
+                    if hidden_sheet or row_hidden or col in hidden_columns:hidden_cells.add((rownum,col))
         sheets.append(Sheet(cells,bool(sheet_blockers),target.lower(),sheet_blockers,hidden_cells,formula_count))
     # An unreferenced worksheet must not silently disappear from an export.
     all_worksheets = {n for n in known if re.fullmatch(r"xl/worksheets/sheet[0-9]+\.xml", n, re.I)}

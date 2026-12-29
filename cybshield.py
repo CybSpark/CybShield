@@ -459,6 +459,7 @@ def inspect_bytes(data, name, *, pii_backend="shadow"):
         result["limitations"] = sorted(limits)
         if scanner is not None:
             result["pii_backend"]=scanner.report()
+            scanner.close()
         if limits:
             result["status"] = "incomplete"
         elif any(f["severity"] in {"high", "review"} for f in result["findings"]):
@@ -486,7 +487,7 @@ def inspect_bytes(data, name, *, pii_backend="shadow"):
         limits.update(pdf_limits)
         result["parts_inspected"] = parts
         return finish()
-    scanner=PiiScanner(mode)
+    scanner=PiiScanner(mode,prefetch_spans=ext==".docx")
     try:
         with checked_archive(data) as archive:
             parts = [i for i in archive.infolist() if not i.is_dir()]
